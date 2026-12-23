@@ -1,4 +1,3 @@
-import { requireIdentity } from "../../../../cursor/identity";
 import { parseIsoDate } from "@/lib/dates";
 import { clearDayValidation, saveMeal, type MealLog } from "@/lib/logs";
 import { ownerKey } from "@/lib/owner";
@@ -48,9 +47,6 @@ function readExtras(value: unknown): ExtraFood[] | null {
 }
 
 export async function PUT(request: Request) {
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) return identity;
-
   let body: unknown;
   try {
     body = await request.json();
@@ -119,7 +115,7 @@ export async function PUT(request: Request) {
     validatedExtras: validatedExtras as string[],
     mealValidated: Boolean(payload.mealValidated),
   };
-  const owner = ownerKey(identity);
+  const owner = ownerKey();
   const saved = await saveMeal(owner, date, log);
   await clearDayValidation(owner, date);
   return Response.json(saved, { headers: { "cache-control": "private, no-store" } });

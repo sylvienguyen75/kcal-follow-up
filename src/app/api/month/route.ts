@@ -1,12 +1,8 @@
-import { requireIdentity } from "../../../../cursor/identity";
 import { parseIsoDate } from "@/lib/dates";
 import { loadMonth } from "@/lib/logs";
 import { ownerKey } from "@/lib/owner";
 
 export async function GET(request: Request) {
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) return identity;
-
   const url = new URL(request.url);
   const year = Number(url.searchParams.get("year"));
   const month = Number(url.searchParams.get("month"));
@@ -17,7 +13,7 @@ export async function GET(request: Request) {
     return Response.json({ error: "invalid month" }, { status: 400 });
   }
 
-  const payload = await loadMonth(ownerKey(identity), year, month);
+  const payload = await loadMonth(ownerKey(), year, month);
   return Response.json(
     { year, month, ...payload },
     { headers: { "cache-control": "private, no-store" } },

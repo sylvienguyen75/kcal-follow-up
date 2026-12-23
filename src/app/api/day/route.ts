@@ -1,13 +1,9 @@
-import { requireIdentity } from "../../../../cursor/identity";
 import { parseIsoDate } from "@/lib/dates";
 import { loadMonth, saveDayValidation } from "@/lib/logs";
 import { ownerKey } from "@/lib/owner";
 import { PLAN, validatedMealKcal } from "@/lib/plan";
 
 export async function PUT(request: Request) {
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) return identity;
-
   let body: unknown;
   try {
     body = await request.json();
@@ -24,7 +20,7 @@ export async function PUT(request: Request) {
     return Response.json({ error: "invalid date" }, { status: 400 });
   }
 
-  const owner = ownerKey(identity);
+  const owner = ownerKey();
   const { days } = await loadMonth(owner, parsed.year, parsed.month);
   const day = days[date];
   const totalKcal = PLAN.reduce((sum, meal) => {
