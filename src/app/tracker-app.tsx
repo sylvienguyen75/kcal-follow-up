@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   daysInMonth,
   formatLongDate,
@@ -33,8 +33,9 @@ type MealLog = {
 type DayLogs = Partial<Record<MealId, MealLog>>;
 type MonthDays = Record<string, DayLogs>;
 type Tab = "today" | "calendar" | "help";
+type Theme = "light" | "dark";
 
-const WEEKDAYS = ["L", "M", "M", "J", "V", "S", "D"];
+const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
 function emptyLog(mealId: MealId): MealLog {
   return { mealId, checkedItems: [], starchChoice: null, note: "" };
@@ -64,6 +65,26 @@ function completedMeals(day: DayLogs | undefined): number {
   ).length;
 }
 
+const themeListeners = new Set<() => void>();
+
+function readTheme(): Theme {
+  if (typeof window === "undefined") return "light";
+  const saved = window.localStorage.getItem("meal-theme");
+  if (saved === "light" || saved === "dark") return saved;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function subscribeTheme(listener: () => void) {
+  themeListeners.add(listener);
+  return () => themeListeners.delete(listener);
+}
+
+function writeTheme(next: Theme) {
+  window.localStorage.setItem("meal-theme", next);
+  document.documentElement.dataset.theme = next;
+  themeListeners.forEach((listener) => listener());
+}
+
 export function TrackerApp() {
   const today = todayInParis();
   const parsedToday = parseIsoDate(today)!;
@@ -76,7 +97,12 @@ export function TrackerApp() {
   const [error, setError] = useState("");
   const [savingMeal, setSavingMeal] = useState<MealId | null>(null);
   const [starchWarning, setStarchWarning] = useState<MealId | null>(null);
+  const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "light" as Theme);
   const nextMeal = suggestedMeal();
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +115,7 @@ export function TrackerApp() {
         if (!cancelled) setDays(payload.days ?? {});
       })
       .catch(() => {
-        if (!cancelled) setError("Impossible de charger le suivi. Réessaie.");
+        if (!cancelled) setError("Could not load tracking. Try again.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -114,6 +140,10 @@ export function TrackerApp() {
     return { completeDays, loggedDays, totalDays };
   }, [days, month, year]);
 
+  function toggleTheme() {
+    writeTheme(theme === "dark" ? "light" : "dark");
+  }
+
   async function persist(date: string, log: MealLog) {
     setSavingMeal(log.mealId);
     setError("");
@@ -135,7 +165,7 @@ export function TrackerApp() {
       });
       if (!response.ok) throw new Error("save failed");
     } catch {
-      setError("La sauvegarde a échoué. Réessaie.");
+      setError("Save failed. Try again.");
     } finally {
       setSavingMeal(null);
     }
@@ -170,12 +200,34 @@ export function TrackerApp() {
   return (
     <div className="app">
       <header className="top">
-        <p className="eyebrow">Plan Sylvie N · ≈1500 kcal</p>
-        <h1>Suivi repas</h1>
-        <p className="macros">
-          P {DAILY_TARGET.protein} · L {DAILY_TARGET.fat} · G {DAILY_TARGET.carbs}
-        </p>
+        <div>
+          <p className="eyebrow">Sylvie N plan · ≈1500 kcal</p>
+          <h1>Meal tracker</h1>
+          <p className="macros">
+            P {DAILY_TARGET.protein} · F {DAILY_TARGET.fat} · C {DAILY_TARGET.carbs}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="theme-toggle"
+          onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+        </button>
       </header>
+
+      <div className="switcher" role="tablist" aria-label="Main views">
+        <button type="button" role="tab" aria-selected={tab === "today"} className={tab === "today" ? "active" : ""} onClick={() => setTab("today")}>
+          Day
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "calendar"} className={tab === "calendar" ? "active" : ""} onClick={() => setTab("calendar")}>
+          Calendar
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "help"} className={tab === "help" ? "active" : ""} onClick={() => setTab("help")}>
+          Phone
+        </button>
+      </div>
 
       {error ? <p className="banner">{error}</p> : null}
 
@@ -233,39 +285,6 @@ export function TrackerApp() {
       ) : null}
 
       {tab === "help" ? <HelpView /> : null}
-
-      <nav className="tabs" aria-label="Navigation principale">
-        <button
-          type="button"
-          className={tab === "today" ? "active" : ""}
-          onClick={() => {
-            setStarchWarning(null);
-            setTab("today");
-          }}
-        >
-          Jour
-        </button>
-        <button
-          type="button"
-          className={tab === "calendar" ? "active" : ""}
-          onClick={() => {
-            setStarchWarning(null);
-            setTab("calendar");
-          }}
-        >
-          Calendrier
-        </button>
-        <button
-          type="button"
-          className={tab === "help" ? "active" : ""}
-          onClick={() => {
-            setStarchWarning(null);
-            setTab("help");
-          }}
-        >
-          Téléphone
-        </button>
-      </nav>
     </div>
   );
 }
@@ -303,20 +322,20 @@ function TodayView({
     <main className="panel">
       <div className="day-head">
         <div>
-          <p className="kicker">{date === today ? "Aujourd'hui" : "Jour choisi"}</p>
+          <p className="kicker">{date === today ? "Today" : "Selected day"}</p>
           <h2>{formatLongDate(date)}</h2>
         </div>
         <p className="score">
           {mealsDone}/4
-          <span>repas</span>
+          <span>meals</span>
         </p>
       </div>
       {date !== today ? (
         <button type="button" className="text-btn" onClick={onBackToday}>
-          {"Revenir à aujourd'hui"}
+          Back to today
         </button>
       ) : null}
-      {loading ? <p className="muted">Chargement du jour…</p> : null}
+      {loading ? <p className="muted">Loading day…</p> : null}
       {PLAN.map((meal) => {
         const log = logFor(day, meal.id);
         const progress = mealProgress(meal, log.checkedItems, log.starchChoice);
@@ -327,25 +346,21 @@ function TodayView({
               <div>
                 <h3>{meal.title}</h3>
                 <p>
-                  ≈{meal.kcal} kcal · P {meal.protein} · L {meal.fat} · G {meal.carbs}
+                  ≈{meal.kcal} kcal · P {meal.protein} · F {meal.fat} · C {meal.carbs}
                 </p>
               </div>
               <span>
                 {progress.done}/{progress.total}
               </span>
             </div>
-            {nextMeal === meal.id && !complete ? <p className="hint">Repas suivant à cocher</p> : null}
+            {nextMeal === meal.id && !complete ? <p className="hint">Next meal to check</p> : null}
             <ul>
               {meal.items.map((item) => {
                 const checked = log.checkedItems.includes(item.id);
                 return (
                   <li key={item.id}>
                     <label className={`row ${item.tone ?? "neutral"} ${checked ? "checked" : ""}`}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => onToggleItem(meal, item.id)}
-                      />
+                      <input type="checkbox" checked={checked} onChange={() => onToggleItem(meal, item.id)} />
                       <span className="grams">{item.grams}</span>
                       <span className="label">{item.label}</span>
                     </label>
@@ -355,9 +370,9 @@ function TodayView({
             </ul>
             {meal.starch ? (
               <fieldset className={`starch ${starchWarning === meal.id ? "needed" : ""}`}>
-                <legend>Féculent du repas</legend>
+                <legend>Meal starch</legend>
                 {starchWarning === meal.id ? (
-                  <p className="hint warn">Choisis 120 g de féculent cuit ou 60 g de pain complet.</p>
+                  <p className="hint warn">Choose 120 g cooked starch or 60 g whole wheat bread.</p>
                 ) : null}
                 <div className="choices">
                   {STARCH_OPTIONS.map((option) => (
@@ -381,7 +396,7 @@ function TodayView({
                 maxLength={280}
                 defaultValue={log.note}
                 key={`${date}-${meal.id}-${log.note}`}
-                placeholder="Ex. poulet, courgettes, riz"
+                placeholder="E.g. chicken, zucchini, rice"
                 onBlur={(event) => {
                   if (event.target.value.trim() !== log.note) onNote(meal, event.target.value);
                 }}
@@ -389,11 +404,11 @@ function TodayView({
             </label>
             <button
               type="button"
-              className="complete"
+              className="primary"
               disabled={complete || savingMeal === meal.id}
               onClick={() => onCompleteMeal(meal)}
             >
-              {complete ? "Repas coché" : "J'ai mangé ce repas"}
+              {complete ? "Meal checked" : "I ate this meal"}
             </button>
           </section>
         );
@@ -432,20 +447,19 @@ function CalendarView({
   return (
     <main className="panel">
       <div className="month-nav">
-        <button type="button" onClick={onPrev} aria-label="Mois précédent">
+        <button type="button" className="secondary" onClick={onPrev} aria-label="Previous month">
           ‹
         </button>
         <h2>{formatMonthTitle(year, month)}</h2>
-        <button type="button" onClick={onNext} aria-label="Mois suivant">
+        <button type="button" className="secondary" onClick={onNext} aria-label="Next month">
           ›
         </button>
       </div>
       <p className="muted">
-        {stats.completeDays} jour{stats.completeDays > 1 ? "s" : ""} complet{stats.completeDays > 1 ? "s" : ""} ·{" "}
-        {stats.loggedDays} jour{stats.loggedDays > 1 ? "s" : ""} commencé{stats.loggedDays > 1 ? "s" : ""} sur{" "}
-        {stats.totalDays}
+        {stats.completeDays} complete day{stats.completeDays === 1 ? "" : "s"} · {stats.loggedDays} started day
+        {stats.loggedDays === 1 ? "" : "s"} of {stats.totalDays}
       </p>
-      {loading ? <p className="muted">Chargement du mois…</p> : null}
+      {loading ? <p className="muted">Loading month…</p> : null}
       <div className="weekdays">
         {WEEKDAYS.map((label, index) => (
           <span key={`${label}-${index}`}>{label}</span>
@@ -453,7 +467,7 @@ function CalendarView({
       </div>
       <div className="grid">
         {cells.map((day, index) => {
-          if (day === null) return <span key={`empty-${index}`} className="cell empty" />;
+          if (day === null) return <span key={`empty-${index}`} className="cell spacer" />;
           const date = isoDate(year, month, day);
           const status = dayStatus(days[date]);
           const done = completedMeals(days[date]);
@@ -479,13 +493,13 @@ function CalendarView({
       </div>
       <ul className="legend">
         <li>
-          <i className="swatch" /> Rien de coché
+          <i className="swatch" /> Nothing checked
         </li>
         <li>
-          <i className="swatch partial" /> Journée commencée
+          <i className="swatch partial" /> Day started
         </li>
         <li>
-          <i className="swatch full" /> 4 repas cochés
+          <i className="swatch full" /> 4 meals checked
         </li>
       </ul>
     </main>
@@ -495,30 +509,46 @@ function CalendarView({
 function HelpView() {
   return (
     <main className="panel help">
-      <h2>Remplir depuis le téléphone</h2>
+      <h2>Log meals from your phone</h2>
       <ol>
+        <li>Open this page in Safari or Chrome, then add it to the home screen.</li>
+        <li>After each meal, open the icon. The app opens on today and points to the next meal.</li>
         <li>
-          {"Ouvre cette page dans Safari ou Chrome, puis ajoute-la à l'écran d'accueil. Sur iPhone: Partager, puis Sur l'écran d'accueil. Sur Android: menu, puis Ajouter à l'écran d'accueil."}
+          If you ate the plan as written, tap <strong>I ate this meal</strong>.
         </li>
-        <li>{"Après chaque repas, ouvre l'icône. L'app s'ouvre sur aujourd'hui et indique le repas suivant."}</li>
-        <li>
-          {"Si tu as mangé le plan tel quel, appuie sur "}
-          <strong>{"J'ai mangé ce repas"}</strong>
-          {". Un tap suffit."}
-        </li>
-        <li>
-          Si tu as mangé seulement une partie, coche chaque ligne avec son grammage. Au déjeuner et au dîner, choisis
-          120 g de féculent cuit ou 60 g de pain complet.
-        </li>
-        <li>Le calendrier se met à jour tout seul. Un jour devient complet quand les 4 repas sont cochés.</li>
+        <li>If you ate only part of it, check each line with its grams. At lunch and dinner, choose 120 g cooked starch or 60 g whole wheat bread.</li>
+        <li>The calendar updates on its own. A day is complete when all 4 meals are checked.</li>
       </ol>
-      <h3>Checklist du jour</h3>
+      <h3>Daily checklist</h3>
       <ul className="plain">
-        <li>Petit déjeuner: 40 g pain complet, 2 œufs, 100 g jambon blanc</li>
-        <li>{"Déjeuner: 200 g légumes, 150 g viande maigre cuite, 120 g féculent cuit ou 60 g pain complet, 10 g huile d'olive"}</li>
-        <li>En-cas: 30 g whey</li>
-        <li>{"Dîner: 200 g légumes, 150 g viande maigre cuite, 120 g féculent cuit ou 60 g pain complet, 10 g huile d'olive"}</li>
+        <li>Breakfast: 40 g whole wheat bread, 2 eggs, 100 g white ham</li>
+        <li>Lunch: 200 g vegetables, 150 g cooked lean meat, 120 g cooked starch or 60 g whole wheat bread, 10 g olive oil</li>
+        <li>Snack: 30 g whey</li>
+        <li>Dinner: 200 g vegetables, 150 g cooked lean meat, 120 g cooked starch or 60 g whole wheat bread, 10 g olive oil</li>
       </ul>
     </main>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M14.3 3.2a8.8 8.8 0 1 0 6.5 14.7A7.2 7.2 0 0 1 14.3 3.2Z"
+      />
+    </svg>
+  );
+}
+
+function SunIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" fill="currentColor" />
+      <path
+        fill="currentColor"
+        d="M11 2h2v3h-2zm0 17h2v3h-2zM2 11h3v2H2zm17 0h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4zm12.1-12.1-1.4-1.4 2.1-2.1 1.4 1.4z"
+      />
+    </svg>
   );
 }

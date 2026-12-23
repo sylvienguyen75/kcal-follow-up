@@ -1,6 +1,6 @@
-# Suivi repas
+# Meal tracker
 
-Checklist quotidienne et calendrier mensuel du plan à environ 1500 kcal.
+Daily checklist and monthly calendar for the 1500 kcal plan.
 
 ## Local
 
@@ -9,4 +9,4 @@ npm install
 env -u DATABASE_URL npm run dev
 ```
 
-Sans `DATABASE_URL`, l'app utilise PGlite dans `.pglite/`.
+Without `DATABASE_URL`, the app uses PGlite in `.pglite/`.
