@@ -142,6 +142,10 @@ export async function saveMeal(owner: string, day: string, log: MealLog): Promis
   return log;
 }
 
+export async function clearDayValidation(owner: string, day: string): Promise<void> {
+  await sql(`delete from day_validations where owner = $1 and day = $2::date`, [owner, day]);
+}
+
 export async function saveDayValidation(owner: string, day: string, totalKcal: number): Promise<number> {
   await sql(
     `insert into day_validations (owner, day, total_kcal, validated_at)
