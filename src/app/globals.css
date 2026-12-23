@@ -205,16 +205,12 @@ input {
 }
 
 .text-btn {
+  margin: 10px 0 0;
   border: 0;
   background: none;
-  color: inherit;
-  cursor: pointer;
-}
-
-.text-btn {
-  margin: 10px 0 0;
   color: var(--orange);
   text-decoration: underline;
+  cursor: pointer;
 }
 
 .meal {
