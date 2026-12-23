@@ -70,9 +70,7 @@ input {
 .top h1,
 .day-head h2,
 .month-nav h2,
-.help h2,
-.meal h3,
-.help h3 {
+.meal h3 {
   font-family: var(--font-display), "Arial Black", sans-serif;
   font-weight: 400;
   letter-spacing: 0.01em;
@@ -122,7 +120,7 @@ input {
 
 .switcher {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 4px;
   margin-top: 18px;
   padding: 4px;
@@ -202,8 +200,7 @@ input {
 }
 
 .day-head h2,
-.month-nav h2,
-.help h2 {
+.month-nav h2 {
   font-size: 1.7rem;
 }
 
@@ -496,13 +493,6 @@ html[data-theme="dark"] .meal-validate {
 
 .legend .swatch.full {
   background: var(--orange);
-}
-
-.help ol,
-.help .plain {
-  margin: 12px 0 18px 18px;
-  display: grid;
-  gap: 10px;
 }
 
 .add-food {
