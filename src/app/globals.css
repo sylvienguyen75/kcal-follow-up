@@ -435,11 +435,20 @@ input {
   background: var(--sheet);
   color: var(--ink);
   display: grid;
+  grid-template-rows: auto 1fr;
   justify-items: center;
-  align-content: center;
-  gap: 2px;
+  align-content: stretch;
+  gap: 0;
   cursor: pointer;
   overflow: hidden;
+}
+
+.cell strong {
+  align-self: start;
+}
+
+.cell em {
+  align-self: center;
 }
 
 .cell.spacer {
@@ -468,11 +477,12 @@ input {
   font-size: 0.7rem;
   color: var(--muted);
   white-space: nowrap;
+  text-align: center;
 }
 
 @media (max-width: 719px) {
   .cell {
-    padding: 2px;
+    padding: 3px 2px 2px;
     border-radius: 8px;
     gap: 0;
   }
