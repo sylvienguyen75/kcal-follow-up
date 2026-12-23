@@ -11,6 +11,10 @@ html[data-theme="light"] {
   --secondary-ink: #ffffff;
   --danger: #b42318;
   --ok: #3f3f46;
+  --segment: #e4e4e7;
+  --segment-active: #ffffff;
+  --segment-ink: #3f3f46;
+  --segment-active-ink: #111111;
 }
 
 html[data-theme="dark"] {
@@ -25,6 +29,10 @@ html[data-theme="dark"] {
   --secondary-ink: #111111;
   --danger: #fca5a5;
   --ok: #d4d4d4;
+  --segment: #3f3f46;
+  --segment-active: #ffffff;
+  --segment-ink: #d4d4d4;
+  --segment-active-ink: #111111;
 }
 
 * {
@@ -115,13 +123,14 @@ input {
 .switcher {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: 4px;
   margin-top: 18px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--segment);
 }
 
-.switcher button,
 .secondary,
-.theme-toggle,
 .month-nav button,
 .choice,
 .primary {
@@ -134,20 +143,32 @@ input {
 }
 
 .switcher button {
-  padding: 0 14px;
-  background: var(--sheet);
-  color: var(--ink);
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--segment-ink);
+  cursor: pointer;
 }
 
 .switcher button.active {
-  background: var(--orange);
-  color: var(--orange-ink);
-  border-color: var(--orange);
+  background: var(--segment-active);
+  color: var(--segment-active-ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
 }
 
 .theme-toggle {
-  padding: 0 16px;
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--segment);
+  color: var(--ink);
+  cursor: pointer;
 }
 
 .panel {

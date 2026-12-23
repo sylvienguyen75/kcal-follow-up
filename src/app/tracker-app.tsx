@@ -207,8 +207,13 @@ export function TrackerApp() {
             P {DAILY_TARGET.protein} · F {DAILY_TARGET.fat} · C {DAILY_TARGET.carbs}
           </p>
         </div>
-        <button type="button" className="secondary theme-toggle" onClick={toggleTheme}>
-          {theme === "dark" ? "Light mode" : "Dark mode"}
+        <button
+          type="button"
+          className="theme-toggle"
+          onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          {theme === "dark" ? <SunIcon /> : <MoonIcon />}
         </button>
       </header>
 
@@ -522,5 +527,28 @@ function HelpView() {
         <li>Dinner: 200 g vegetables, 150 g cooked lean meat, 120 g cooked starch or 60 g whole wheat bread, 10 g olive oil</li>
       </ul>
     </main>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M14.3 3.2a8.8 8.8 0 1 0 6.5 14.7A7.2 7.2 0 0 1 14.3 3.2Z"
+      />
+    </svg>
+  );
+}
+
+function SunIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" fill="currentColor" />
+      <path
+        fill="currentColor"
+        d="M11 2h2v3h-2zm0 17h2v3h-2zM2 11h3v2H2zm17 0h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4zm12.1-12.1-1.4-1.4 2.1-2.1 1.4 1.4z"
+      />
+    </svg>
   );
 }
