@@ -618,6 +618,11 @@ html[data-theme="dark"] .icon-btn {
   white-space: nowrap;
 }
 
+.day-validate:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

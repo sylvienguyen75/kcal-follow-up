@@ -27,6 +27,10 @@ export async function PUT(request: Request) {
   const owner = ownerKey(identity);
   const { days } = await loadMonth(owner, parsed.year, parsed.month);
   const day = days[date];
+  const filledMeals = PLAN.filter((meal) => day?.[meal.id]?.mealValidated).length;
+  if (filledMeals < 3) {
+    return Response.json({ error: "need three meals" }, { status: 409 });
+  }
   const totalKcal = PLAN.reduce((sum, meal) => {
     const log = day?.[meal.id];
     if (!log) return sum;
