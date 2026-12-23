@@ -184,10 +184,31 @@ input {
   align-items: flex-start;
 }
 
+.today-panel {
+  padding-bottom: 112px;
+}
+
+.day-head {
+  position: fixed;
+  z-index: 20;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  align-items: center;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(16px);
+}
+
 .day-head h2,
 .month-nav h2,
 .help h2 {
   font-size: 1.7rem;
+}
+
+.day-head h2 {
+  font-size: 1.15rem;
 }
 
 .score {
@@ -195,6 +216,10 @@ input {
   font-family: var(--font-display), "Arial Black", sans-serif;
   font-size: 2rem;
   line-height: 0.9;
+}
+
+.day-head .score {
+  font-size: 1.6rem;
 }
 
 .score span {
@@ -205,16 +230,12 @@ input {
 }
 
 .text-btn {
+  margin: 10px 0 0;
   border: 0;
   background: none;
-  color: inherit;
-  cursor: pointer;
-}
-
-.text-btn {
-  margin: 10px 0 0;
   color: var(--orange);
   text-decoration: underline;
+  cursor: pointer;
 }
 
 .meal {
@@ -348,6 +369,16 @@ input {
   color: var(--orange-ink);
 }
 
+.meal-validate {
+  border-color: #111111;
+  background: #111111;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .meal-validate {
+  border-color: #f5f5f5;
+}
+
 .primary:disabled {
   opacity: 0.55;
 }
@@ -474,9 +505,68 @@ input {
   gap: 10px;
 }
 
+.add-food {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.add-food-extra {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.add-food-extra .muted {
+  grid-column: 1 / -1;
+}
+
+.add-food label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #111111;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+html[data-theme="dark"] .icon-btn {
+  background: #f5f5f5;
+  color: #111111;
+}
+
+.day-validate {
+  width: 100%;
+}
+
+.day-validate {
+  margin-top: 18px;
+}
+
 @media (min-width: 720px) {
   .app {
     padding-top: 32px;
+  }
+
+  .day-head {
+    padding-left: calc((100% - 720px) / 2 + 16px);
+    padding-right: calc((100% - 720px) / 2 + 16px);
   }
 
   .cell {

@@ -1,13 +1,50 @@
 import { requireIdentity } from "../../../../cursor/identity";
 import { parseIsoDate } from "@/lib/dates";
-import { saveMeal } from "@/lib/logs";
+import { clearDayValidation, saveMeal, type MealLog } from "@/lib/logs";
 import { ownerKey } from "@/lib/owner";
-import { allowedItemIds, MEAL_IDS, mealById, type MealId, type StarchChoice } from "@/lib/plan";
+import {
+  allowedItemIds,
+  estimateFoodKcal,
+  MEAL_IDS,
+  mealById,
+  type ExtraFood,
+  type MealId,
+  type StarchChoice,
+} from "@/lib/plan";
 
 const NOTE_MAX = 280;
+const EXTRA_MAX = 20;
 
 function isMealId(value: unknown): value is MealId {
   return typeof value === "string" && MEAL_IDS.includes(value as MealId);
+}
+
+function readIds(value: unknown, allowed: Set<string>): string[] | null {
+  if (!Array.isArray(value) || value.length > allowed.size) return null;
+  const ids: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !allowed.has(item) || ids.includes(item)) return null;
+    ids.push(item);
+  }
+  return ids;
+}
+
+function readExtras(value: unknown): ExtraFood[] | null {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > EXTRA_MAX) return null;
+  const extras: ExtraFood[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") return null;
+    const extra = entry as Record<string, unknown>;
+    const name = typeof extra.name === "string" ? extra.name.trim() : "";
+    const grams = typeof extra.grams === "number" ? extra.grams : Number(extra.grams);
+    const id = typeof extra.id === "string" ? extra.id.trim() : "";
+    if (!id || name.length < 1 || name.length > 80 || !Number.isFinite(grams) || grams <= 0 || grams > 5000) {
+      return null;
+    }
+    extras.push({ id, name, grams, kcal: estimateFoodKcal(name, grams) });
+  }
+  return extras;
 }
 
 export async function PUT(request: Request) {
@@ -35,27 +72,35 @@ export async function PUT(request: Request) {
 
   const meal = mealById(payload.mealId);
   const allowed = new Set(allowedItemIds(meal));
-  const rawItems = Array.isArray(payload.checkedItems) ? payload.checkedItems : [];
-  if (rawItems.length > allowed.size) {
+  const checkedItems = readIds(payload.checkedItems ?? [], allowed);
+  const validatedItems = readIds(payload.validatedItems ?? [], allowed);
+  if (!checkedItems || !validatedItems) {
     return Response.json({ error: "invalid items" }, { status: 400 });
-  }
-  const checkedItems: string[] = [];
-  for (const item of rawItems) {
-    if (typeof item !== "string" || !allowed.has(item) || checkedItems.includes(item)) {
-      return Response.json({ error: "invalid items" }, { status: 400 });
-    }
-    checkedItems.push(item);
   }
 
   let starchChoice: StarchChoice | null = null;
+  let validatedStarch: StarchChoice | null = null;
   if (meal.starch) {
-    if (payload.starchChoice === "feculent" || payload.starchChoice === "pain") {
-      starchChoice = payload.starchChoice;
-    } else if (payload.starchChoice != null) {
+    if (payload.starchChoice === "feculent" || payload.starchChoice === "pain") starchChoice = payload.starchChoice;
+    else if (payload.starchChoice != null) return Response.json({ error: "invalid starch" }, { status: 400 });
+    if (payload.validatedStarch === "feculent" || payload.validatedStarch === "pain") {
+      validatedStarch = payload.validatedStarch;
+    } else if (payload.validatedStarch != null) {
       return Response.json({ error: "invalid starch" }, { status: 400 });
     }
-  } else if (payload.starchChoice != null) {
+  } else if (payload.starchChoice != null || payload.validatedStarch != null) {
     return Response.json({ error: "invalid starch" }, { status: 400 });
+  }
+
+  const extras = readExtras(payload.extras);
+  if (!extras) return Response.json({ error: "invalid extras" }, { status: 400 });
+  const extraIds = new Set(extras.map((extra) => extra.id));
+  const validatedExtras = Array.isArray(payload.validatedExtras) ? payload.validatedExtras : [];
+  if (
+    validatedExtras.length > extras.length ||
+    validatedExtras.some((id) => typeof id !== "string" || !extraIds.has(id))
+  ) {
+    return Response.json({ error: "invalid extras" }, { status: 400 });
   }
 
   const note = typeof payload.note === "string" ? payload.note.trim() : "";
@@ -63,6 +108,19 @@ export async function PUT(request: Request) {
     return Response.json({ error: "note too long" }, { status: 400 });
   }
 
-  const saved = await saveMeal(ownerKey(identity), date, meal.id, checkedItems, starchChoice, note);
+  const log: MealLog = {
+    mealId: meal.id,
+    checkedItems,
+    starchChoice,
+    note,
+    extras,
+    validatedItems,
+    validatedStarch,
+    validatedExtras: validatedExtras as string[],
+    mealValidated: Boolean(payload.mealValidated),
+  };
+  const owner = ownerKey(identity);
+  const saved = await saveMeal(owner, date, log);
+  await clearDayValidation(owner, date);
   return Response.json(saved, { headers: { "cache-control": "private, no-store" } });
 }

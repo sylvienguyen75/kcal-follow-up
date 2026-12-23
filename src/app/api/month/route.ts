@@ -17,9 +17,9 @@ export async function GET(request: Request) {
     return Response.json({ error: "invalid month" }, { status: 400 });
   }
 
-  const days = await loadMonth(ownerKey(identity), year, month);
+  const payload = await loadMonth(ownerKey(identity), year, month);
   return Response.json(
-    { year, month, days },
+    { year, month, ...payload },
     { headers: { "cache-control": "private, no-store" } },
   );
 }

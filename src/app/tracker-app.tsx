@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   daysInMonth,
   formatLongDate,
@@ -13,33 +13,44 @@ import {
   weekdayMondayFirst,
 } from "@/lib/dates";
 import {
+  clearDraft,
+  confirmDay,
+  confirmMeal,
+  mergeMonth,
+  pendingCount,
+  pendingDays,
+  pendingMeals,
+  readCachedMonth,
+  readDraft,
+  rememberConfirmedMonth,
+  rememberDay,
+  rememberMeal,
+  subscribeCache,
+  cacheSnapshot,
+  writeDraft,
+} from "@/lib/entry-cache";
+import type { DayLogs, MealLog } from "@/lib/logs";
+import { emptyLog } from "@/lib/meal-log";
+import {
   DAILY_TARGET,
+  estimateFoodKcal,
   isMealComplete,
   mealProgress,
   PLAN,
   STARCH_OPTIONS,
+  validatedMealKcal,
+  type ExtraFood,
   type MealId,
   type PlanMeal,
   type StarchChoice,
 } from "@/lib/plan";
 
-type MealLog = {
-  mealId: MealId;
-  checkedItems: string[];
-  starchChoice: StarchChoice | null;
-  note: string;
-};
-
-type DayLogs = Partial<Record<MealId, MealLog>>;
 type MonthDays = Record<string, DayLogs>;
 type Tab = "today" | "calendar" | "help";
 type Theme = "light" | "dark";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-
-function emptyLog(mealId: MealId): MealLog {
-  return { mealId, checkedItems: [], starchChoice: null, note: "" };
-}
+const themeListeners = new Set<() => void>();
 
 function logFor(day: DayLogs | undefined, mealId: MealId): MealLog {
   return day?.[mealId] ?? emptyLog(mealId);
@@ -52,7 +63,7 @@ function dayStatus(day: DayLogs | undefined): "empty" | "partial" | "complete" {
   ).length;
   const started = PLAN.some((meal) => {
     const log = logFor(day, meal.id);
-    return log.checkedItems.length > 0 || log.starchChoice !== null || log.note !== "";
+    return log.checkedItems.length > 0 || log.starchChoice !== null || log.extras.length > 0 || log.mealValidated;
   });
   if (complete === PLAN.length) return "complete";
   if (started) return "partial";
@@ -60,12 +71,15 @@ function dayStatus(day: DayLogs | undefined): "empty" | "partial" | "complete" {
 }
 
 function completedMeals(day: DayLogs | undefined): number {
-  return PLAN.filter((meal) =>
-    isMealComplete(meal, logFor(day, meal.id).checkedItems, logFor(day, meal.id).starchChoice),
-  ).length;
+  return PLAN.filter((meal) => logFor(day, meal.id).mealValidated).length;
 }
 
-const themeListeners = new Set<() => void>();
+function dayValidatedKcal(day: DayLogs | undefined): number {
+  return PLAN.reduce((sum, meal) => {
+    const log = logFor(day, meal.id);
+    return sum + validatedMealKcal(meal, log.validatedItems, log.validatedStarch, log.extras, log.validatedExtras);
+  }, 0);
+}
 
 function readTheme(): Theme {
   if (typeof window === "undefined") return "light";
@@ -85,6 +99,31 @@ function writeTheme(next: Theme) {
   themeListeners.forEach((listener) => listener());
 }
 
+function wait(ms: number) {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+async function putWithRetry(url: string, body: unknown): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (response.ok) return response;
+      lastError = new Error("save failed");
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < 2) await wait(400 * 2 ** attempt);
+  }
+  throw lastError instanceof Error ? lastError : new Error("save failed");
+}
+
 export function TrackerApp() {
   const today = todayInParis();
   const parsedToday = parseIsoDate(today)!;
@@ -93,12 +132,22 @@ export function TrackerApp() {
   const [year, setYear] = useState(parsedToday.year);
   const [month, setMonth] = useState(parsedToday.month);
   const [days, setDays] = useState<MonthDays>({});
+  const [validations, setValidations] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [mealError, setMealError] = useState<{ mealId: MealId; message: string } | null>(null);
   const [savingMeal, setSavingMeal] = useState<MealId | null>(null);
-  const [starchWarning, setStarchWarning] = useState<MealId | null>(null);
+  const [daySaved, setDaySaved] = useState(false);
+  const [readyMonth, setReadyMonth] = useState("");
+  const daysRef = useRef<MonthDays>({});
+  const monthTokenRef = useRef("");
+  const selectedDateRef = useRef(selectedDate);
+  const saveChain = useRef(Promise.resolve());
+  const flushRef = useRef<() => Promise<void>>(async () => undefined);
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "light" as Theme);
+  const cacheTick = useSyncExternalStore(subscribeCache, cacheSnapshot, () => "0");
   const nextMeal = suggestedMeal();
+  selectedDateRef.current = selectedDate;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -106,16 +155,30 @@ export function TrackerApp() {
 
   useEffect(() => {
     let cancelled = false;
+    function applyMonth(nextDays: MonthDays, nextValidations: Record<string, number>) {
+      daysRef.current = nextDays;
+      setDays(nextDays);
+      setValidations(nextValidations);
+      setReadyMonth(`${year}-${month}`);
+    }
     fetch(`/api/month?year=${year}&month=${month}`)
       .then(async (response) => {
         if (!response.ok) throw new Error("load failed");
-        return response.json() as Promise<{ days: MonthDays }>;
+        return response.json() as Promise<{ days: MonthDays; validations: Record<string, number> }>;
       })
       .then((payload) => {
-        if (!cancelled) setDays(payload.days ?? {});
+        if (cancelled) return;
+        const merged = mergeMonth(payload.days ?? {}, payload.validations ?? {}, year, month);
+        rememberConfirmedMonth(year, month, merged.days, merged.validations);
+        applyMonth(merged.days, merged.validations);
+        void flushRef.current();
       })
       .catch(() => {
-        if (!cancelled) setError("Could not load tracking. Try again.");
+        if (cancelled) return;
+        const cached = readCachedMonth(year, month);
+        applyMonth(cached.days, cached.validations);
+        setError("Could not load tracking. Showing the copy saved on this device.");
+        void flushRef.current();
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -125,61 +188,112 @@ export function TrackerApp() {
     };
   }, [year, month]);
 
-  const selectedDay = days[selectedDate];
+  useEffect(() => {
+    function retry() {
+      void flushRef.current();
+    }
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, []);
+
+  const monthToken = `${year}-${month}`;
+  const cachedMonth = readCachedMonth(year, month);
+  if (monthTokenRef.current !== monthToken) {
+    monthTokenRef.current = monthToken;
+    daysRef.current = cachedMonth.days;
+  }
+  const monthReady = readyMonth === monthToken;
+  const visible = monthReady ? mergeMonth(days, validations, year, month) : cachedMonth;
+  const visibleDays = visible.days;
+  const visibleValidations = visible.validations;
+  const unsynced = pendingCount();
+  void cacheTick;
+  const selectedDay = visibleDays[selectedDate];
   const mealsDone = completedMeals(selectedDay);
+  const eatenKcal = dayValidatedKcal(selectedDay);
 
   const monthStats = useMemo(() => {
     const totalDays = daysInMonth(year, month);
     let completeDays = 0;
     let loggedDays = 0;
     for (let day = 1; day <= totalDays; day += 1) {
-      const status = dayStatus(days[isoDate(year, month, day)]);
+      const status = dayStatus(visibleDays[isoDate(year, month, day)]);
       if (status === "complete") completeDays += 1;
       if (status !== "empty") loggedDays += 1;
     }
     return { completeDays, loggedDays, totalDays };
-  }, [days, month, year]);
+  }, [visibleDays, month, year]);
 
   function toggleTheme() {
     writeTheme(theme === "dark" ? "light" : "dark");
   }
 
-  async function persist(date: string, log: MealLog) {
+  async function saveMeal(date: string, log: MealLog, updatedAt: number) {
     setSavingMeal(log.mealId);
-    setError("");
-    setDays((current) => ({
-      ...current,
-      [date]: { ...current[date], [log.mealId]: log },
-    }));
     try {
-      const response = await fetch("/api/meal", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          date,
-          mealId: log.mealId,
-          checkedItems: log.checkedItems,
-          starchChoice: log.starchChoice,
-          note: log.note,
-        }),
+      await putWithRetry("/api/meal", { date, ...log });
+      confirmMeal(date, log.mealId, updatedAt);
+      setValidations((current) => {
+        if (!(date in current)) return current;
+        const next = { ...current };
+        delete next[date];
+        return next;
       });
-      if (!response.ok) throw new Error("save failed");
+      setError("");
     } catch {
-      setError("Save failed. Try again.");
+      setError("Save failed. The entry is kept on this device and will retry.");
     } finally {
       setSavingMeal(null);
     }
   }
 
+  function persist(date: string, log: MealLog) {
+    const updatedAt = rememberMeal(date, log);
+    setDaySaved(false);
+    const nextDays = {
+      ...daysRef.current,
+      [date]: { ...daysRef.current[date], [log.mealId]: log },
+    };
+    daysRef.current = nextDays;
+    setDays(nextDays);
+    setValidations((current) => {
+      if (!(date in current)) return current;
+      const next = { ...current };
+      delete next[date];
+      return next;
+    });
+    saveChain.current = saveChain.current.then(
+      () => saveMeal(date, log, updatedAt),
+      () => saveMeal(date, log, updatedAt),
+    );
+  }
+
+  async function flushPending() {
+    for (const entry of pendingMeals()) {
+      const updatedAt = entry.updatedAt;
+      saveChain.current = saveChain.current.then(
+        () => saveMeal(entry.date, entry.log, updatedAt),
+        () => saveMeal(entry.date, entry.log, updatedAt),
+      );
+    }
+    await saveChain.current;
+    for (const entry of pendingDays()) {
+      await saveDay(entry.date, entry.totalKcal, entry.updatedAt);
+    }
+  }
+  flushRef.current = flushPending;
+
   function updateMeal(meal: PlanMeal, patch: Partial<MealLog>) {
-    const current = logFor(days[selectedDate], meal.id);
-    void persist(selectedDate, { ...current, ...patch, mealId: meal.id });
+    const date = selectedDateRef.current;
+    const current = logFor(daysRef.current[date], meal.id);
+    persist(date, { ...current, ...patch, mealId: meal.id });
   }
 
   function openDay(date: string) {
     const parsed = parseIsoDate(date);
     if (!parsed) return;
     setSelectedDate(date);
+    setDaySaved(false);
     if (parsed.year !== year || parsed.month !== month) {
       setLoading(true);
       setError("");
@@ -195,6 +309,29 @@ export function TrackerApp() {
     setError("");
     setYear(next.year);
     setMonth(next.month);
+  }
+
+  async function saveDay(date: string, totalKcal: number, updatedAt: number) {
+    try {
+      const response = await putWithRetry("/api/day", { date });
+      const payload = (await response.json()) as { totalKcal: number };
+      confirmDay(date, updatedAt);
+      setValidations((current) => ({ ...current, [date]: payload.totalKcal ?? totalKcal }));
+      setDaySaved(date === selectedDateRef.current);
+      setError("");
+    } catch {
+      setError("Could not validate the day. It is kept on this device and will retry.");
+    }
+  }
+
+  async function validateDay() {
+    setError("");
+    await saveChain.current;
+    const date = selectedDateRef.current;
+    const totalKcal = dayValidatedKcal(daysRef.current[date]);
+    const updatedAt = rememberDay(date, totalKcal);
+    setValidations((current) => ({ ...current, [date]: totalKcal }));
+    await saveDay(date, totalKcal, updatedAt);
   }
 
   return (
@@ -218,18 +355,49 @@ export function TrackerApp() {
       </header>
 
       <div className="switcher" role="tablist" aria-label="Main views">
-        <button type="button" role="tab" aria-selected={tab === "today"} className={tab === "today" ? "active" : ""} onClick={() => setTab("today")}>
-          Day
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "today"}
+          className={tab === "today" ? "active" : ""}
+          onClick={() => {
+            setTab("today");
+            setError("");
+            setMealError(null);
+          }}
+        >
+          Today
         </button>
-        <button type="button" role="tab" aria-selected={tab === "calendar"} className={tab === "calendar" ? "active" : ""} onClick={() => setTab("calendar")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "calendar"}
+          className={tab === "calendar" ? "active" : ""}
+          onClick={() => {
+            setTab("calendar");
+            setError("");
+            setMealError(null);
+          }}
+        >
           Calendar
         </button>
-        <button type="button" role="tab" aria-selected={tab === "help"} className={tab === "help" ? "active" : ""} onClick={() => setTab("help")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "help"}
+          className={tab === "help" ? "active" : ""}
+          onClick={() => {
+            setTab("help");
+            setError("");
+            setMealError(null);
+          }}
+        >
           Phone
         </button>
       </div>
 
       {error ? <p className="banner">{error}</p> : null}
+      {!error && unsynced > 0 ? <p className="muted">Saving on this device…</p> : null}
 
       {tab === "today" ? (
         <TodayView
@@ -237,35 +405,44 @@ export function TrackerApp() {
           today={today}
           day={selectedDay}
           mealsDone={mealsDone}
+          eatenKcal={eatenKcal}
+          dayValidated={visibleValidations[selectedDate] != null}
+          daySaved={daySaved}
           loading={loading}
           nextMeal={selectedDate === today ? nextMeal : null}
           savingMeal={savingMeal}
+          mealError={mealError}
           onBackToday={() => openDay(today)}
           onToggleItem={(meal, itemId) => {
-            const current = logFor(days[selectedDate], meal.id);
+            const current = logFor(daysRef.current[selectedDateRef.current], meal.id);
             const checked = current.checkedItems.includes(itemId)
               ? current.checkedItems.filter((id) => id !== itemId)
               : [...current.checkedItems, itemId];
             updateMeal(meal, { checkedItems: checked });
           }}
-          starchWarning={starchWarning}
-          onStarch={(meal, choice) => {
-            setStarchWarning(null);
-            updateMeal(meal, { starchChoice: choice });
-          }}
+          onStarch={(meal, choice) => updateMeal(meal, { starchChoice: choice })}
           onCompleteMeal={(meal) => {
-            const current = logFor(days[selectedDate], meal.id);
-            if (meal.starch && current.starchChoice === null) {
-              setStarchWarning(meal.id);
+            const current = logFor(daysRef.current[selectedDateRef.current], meal.id);
+            if (current.checkedItems.length === 0 && current.starchChoice === null && current.extras.length === 0) {
+              setMealError({ mealId: meal.id, message: "Check at least one food before validating this meal." });
               return;
             }
-            setStarchWarning(null);
+            setMealError(null);
             updateMeal(meal, {
-              checkedItems: meal.items.map((item) => item.id),
-              starchChoice: meal.starch ? current.starchChoice : null,
+              validatedItems: current.checkedItems,
+              validatedStarch: meal.starch ? current.starchChoice : null,
+              validatedExtras: current.extras.map((extra) => extra.id),
+              mealValidated: true,
             });
           }}
-          onNote={(meal, note) => updateMeal(meal, { note })}
+          onAddFood={(meal, extra) => {
+            const current = logFor(daysRef.current[selectedDateRef.current], meal.id);
+            updateMeal(meal, {
+              extras: [...current.extras, extra],
+              mealValidated: false,
+            });
+          }}
+          onValidateDay={() => void validateDay()}
         />
       ) : null}
 
@@ -275,7 +452,7 @@ export function TrackerApp() {
           month={month}
           today={today}
           selectedDate={selectedDate}
-          days={days}
+          days={visibleDays}
           loading={loading}
           stats={monthStats}
           onPrev={() => goMonth(-1)}
@@ -294,42 +471,54 @@ function TodayView({
   today,
   day,
   mealsDone,
+  eatenKcal,
+  dayValidated,
+  daySaved,
   loading,
   nextMeal,
   savingMeal,
-  starchWarning,
+  mealError,
   onBackToday,
   onToggleItem,
   onStarch,
   onCompleteMeal,
-  onNote,
+  onAddFood,
+  onValidateDay,
 }: {
   date: string;
   today: string;
   day: DayLogs | undefined;
   mealsDone: number;
+  eatenKcal: number;
+  dayValidated: boolean;
+  daySaved: boolean;
   loading: boolean;
   nextMeal: MealId | null;
   savingMeal: MealId | null;
-  starchWarning: MealId | null;
+  mealError: { mealId: MealId; message: string } | null;
   onBackToday: () => void;
   onToggleItem: (meal: PlanMeal, itemId: string) => void;
   onStarch: (meal: PlanMeal, choice: StarchChoice) => void;
   onCompleteMeal: (meal: PlanMeal) => void;
-  onNote: (meal: PlanMeal, note: string) => void;
+  onAddFood: (meal: PlanMeal, extra: ExtraFood) => void;
+  onValidateDay: () => void;
 }) {
   return (
-    <main className="panel">
+    <main className="panel today-panel">
       <div className="day-head">
         <div>
           <p className="kicker">{date === today ? "Today" : "Selected day"}</p>
           <h2>{formatLongDate(date)}</h2>
         </div>
         <p className="score">
-          {mealsDone}/4
-          <span>meals</span>
+          {eatenKcal}
+          <span>/ {DAILY_TARGET.kcal} kcal</span>
         </p>
       </div>
+      <p className="muted">
+        {mealsDone}/4 meals validated · day target {eatenKcal >= DAILY_TARGET.kcal ? "reached" : "not reached"}
+        {dayValidated ? " · day validated" : ""}
+      </p>
       {date !== today ? (
         <button type="button" className="text-btn" onClick={onBackToday}>
           Back to today
@@ -339,41 +528,67 @@ function TodayView({
       {PLAN.map((meal) => {
         const log = logFor(day, meal.id);
         const progress = mealProgress(meal, log.checkedItems, log.starchChoice);
-        const complete = isMealComplete(meal, log.checkedItems, log.starchChoice);
+        const extraCount = log.extras.length;
+        const checkedExtras = log.extras.filter((extra) => log.validatedExtras.includes(extra.id)).length;
+        const mealKcal = validatedMealKcal(meal, log.validatedItems, log.validatedStarch, log.extras, log.validatedExtras);
+        const reached = mealKcal >= meal.kcal;
         return (
-          <section key={meal.id} className={`meal ${complete ? "done" : ""} ${nextMeal === meal.id ? "next" : ""}`}>
+          <section key={meal.id} className={`meal ${log.mealValidated ? "done" : ""} ${nextMeal === meal.id ? "next" : ""}`}>
             <div className="meal-head">
               <div>
                 <h3>{meal.title}</h3>
                 <p>
-                  ≈{meal.kcal} kcal · P {meal.protein} · F {meal.fat} · C {meal.carbs}
+                  {mealKcal} / {meal.kcal} kcal · {reached ? "target reached" : "target not reached"}
                 </p>
               </div>
               <span>
-                {progress.done}/{progress.total}
+                {progress.done + checkedExtras}/{progress.total + extraCount}
               </span>
             </div>
-            {nextMeal === meal.id && !complete ? <p className="hint">Next meal to check</p> : null}
+            {nextMeal === meal.id && !log.mealValidated ? <p className="hint">Next meal to log</p> : null}
+            {log.extras.some((extra) => !log.validatedExtras.includes(extra.id)) ? (
+              <p className="hint">
+                {log.validatedItems.length > 0 || log.validatedExtras.length > 0 || log.validatedStarch
+                  ? "Validate this meal again to count the new food."
+                  : "Validate this meal to count the added food."}
+              </p>
+            ) : null}
+            {mealError?.mealId === meal.id ? <p className="hint warn">{mealError.message}</p> : null}
             <ul>
               {meal.items.map((item) => {
                 const checked = log.checkedItems.includes(item.id);
+                const validated = log.validatedItems.includes(item.id);
                 return (
                   <li key={item.id}>
                     <label className={`row ${item.tone ?? "neutral"} ${checked ? "checked" : ""}`}>
                       <input type="checkbox" checked={checked} onChange={() => onToggleItem(meal, item.id)} />
                       <span className="grams">{item.grams}</span>
-                      <span className="label">{item.label}</span>
+                      <span className="label">
+                        {item.label}
+                        {validated ? ` · ${item.kcal} kcal` : ""}
+                      </span>
                     </label>
+                  </li>
+                );
+              })}
+              {log.extras.map((extra) => {
+                const validated = log.validatedExtras.includes(extra.id);
+                return (
+                  <li key={extra.id}>
+                    <div className={`row ${validated ? "checked" : ""}`}>
+                      <span />
+                      <span className="grams">{extra.grams} g</span>
+                      <span className="label">
+                        {extra.name} · ≈{extra.kcal} kcal
+                      </span>
+                    </div>
                   </li>
                 );
               })}
             </ul>
             {meal.starch ? (
-              <fieldset className={`starch ${starchWarning === meal.id ? "needed" : ""}`}>
+              <fieldset className="starch">
                 <legend>Meal starch</legend>
-                {starchWarning === meal.id ? (
-                  <p className="hint warn">Choose 120 g cooked starch or 60 g whole wheat bread.</p>
-                ) : null}
                 <div className="choices">
                   {STARCH_OPTIONS.map((option) => (
                     <button
@@ -389,31 +604,98 @@ function TodayView({
                 </div>
               </fieldset>
             ) : null}
-            <label className="note">
-              Note
-              <input
-                type="text"
-                maxLength={280}
-                defaultValue={log.note}
-                key={`${date}-${meal.id}-${log.note}`}
-                placeholder="E.g. chicken, zucchini, rice"
-                onBlur={(event) => {
-                  if (event.target.value.trim() !== log.note) onNote(meal, event.target.value);
-                }}
-              />
-            </label>
+            <AddFoodForm
+              key={`${date}-${meal.id}`}
+              date={date}
+              mealId={meal.id}
+              onAdd={(extra) => onAddFood(meal, extra)}
+            />
             <button
               type="button"
-              className="primary"
-              disabled={complete || savingMeal === meal.id}
+              className="primary meal-validate"
+              disabled={savingMeal === meal.id}
               onClick={() => onCompleteMeal(meal)}
             >
-              {complete ? "Meal checked" : "I ate this meal"}
+              I ate this meal
             </button>
           </section>
         );
       })}
+      <button type="button" className="primary day-validate" onClick={onValidateDay}>
+        {dayValidated || daySaved ? "Day validated" : "Validate my day"}
+      </button>
     </main>
+  );
+}
+
+function AddFoodForm({
+  date,
+  mealId,
+  onAdd,
+}: {
+  date: string;
+  mealId: MealId;
+  onAdd: (extra: ExtraFood) => void;
+}) {
+  const draftTick = useSyncExternalStore(subscribeCache, cacheSnapshot, () => "0");
+  const draft = readDraft(date, mealId);
+  void draftTick;
+  const name = draft?.name ?? "";
+  const grams = draft?.grams ?? "";
+  const open = Boolean(draft?.open || name !== "" || grams !== "");
+  const gramsValue = Number(grams);
+  const canEstimate = name.trim() !== "" && Number.isFinite(gramsValue) && gramsValue > 0;
+  const approx = canEstimate ? estimateFoodKcal(name, gramsValue) : null;
+
+  function storeDraft(next: { name: string; grams: string; open: boolean }) {
+    writeDraft(date, mealId, next);
+  }
+
+  return (
+    <form
+      className={open ? "add-food open" : "add-food"}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!canEstimate) return;
+        onAdd({
+          id: `${mealId}-${Date.now()}`,
+          name: name.trim(),
+          grams: gramsValue,
+          kcal: estimateFoodKcal(name, gramsValue),
+        });
+        clearDraft(date, mealId);
+      }}
+    >
+      <input
+        type="text"
+        maxLength={80}
+        value={name}
+        placeholder="Add a food"
+        aria-label="Food"
+        onClick={() => storeDraft({ name, grams, open: true })}
+        onFocus={() => storeDraft({ name, grams, open: true })}
+        onChange={(event) => storeDraft({ name: event.target.value, grams, open: true })}
+      />
+      {open ? (
+        <div className="add-food-extra">
+          <label>
+            Quantity (grams)
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="decimal"
+              value={grams}
+              onChange={(event) => storeDraft({ name, grams: event.target.value, open: true })}
+            />
+          </label>
+          <button type="submit" className="icon-btn" aria-label="Add food" disabled={!canEstimate}>
+            <CheckIcon />
+          </button>
+          {approx != null ? <p className="muted">Approximate value: {approx} kcal</p> : null}
+        </div>
+      ) : null}
+    </form>
   );
 }
 
@@ -482,8 +764,7 @@ function CalendarView({
               <span className="dots" aria-hidden="true">
                 {PLAN.map((meal) => {
                   const log = logFor(days[date], meal.id);
-                  const complete = isMealComplete(meal, log.checkedItems, log.starchChoice);
-                  return <i key={meal.id} className={complete ? "on" : ""} />;
+                  return <i key={meal.id} className={log.mealValidated ? "on" : ""} />;
                 })}
               </span>
               <em>{done === 0 ? " " : `${done}/4`}</em>
@@ -514,18 +795,11 @@ function HelpView() {
         <li>Open this page in Safari or Chrome, then add it to the home screen.</li>
         <li>After each meal, open the icon. The app opens on today and points to the next meal.</li>
         <li>
-          If you ate the plan as written, tap <strong>I ate this meal</strong>.
+          Check only what you ate, then tap <strong>I ate this meal</strong>.
         </li>
-        <li>If you ate only part of it, check each line with its grams. At lunch and dinner, choose 120 g cooked starch or 60 g whole wheat bread.</li>
-        <li>The calendar updates on its own. A day is complete when all 4 meals are checked.</li>
+        <li>Use Add to log another food with its grams. Both fields are required.</li>
+        <li>At the end of the day, tap Validate my day.</li>
       </ol>
-      <h3>Daily checklist</h3>
-      <ul className="plain">
-        <li>Breakfast: 40 g whole wheat bread, 2 eggs, 100 g white ham</li>
-        <li>Lunch: 200 g vegetables, 150 g cooked lean meat, 120 g cooked starch or 60 g whole wheat bread, 10 g olive oil</li>
-        <li>Snack: 30 g whey</li>
-        <li>Dinner: 200 g vegetables, 150 g cooked lean meat, 120 g cooked starch or 60 g whole wheat bread, 10 g olive oil</li>
-      </ul>
     </main>
   );
 }
@@ -548,6 +822,21 @@ function SunIcon() {
       <path
         fill="currentColor"
         d="M11 2h2v3h-2zm0 17h2v3h-2zM2 11h3v2H2zm17 0h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4zm12.1-12.1-1.4-1.4 2.1-2.1 1.4 1.4z"
+      />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M5 12.5 9.5 17 19 7.5"
       />
     </svg>
   );
