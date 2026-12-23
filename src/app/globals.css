@@ -65,8 +65,9 @@ input {
 .help h2,
 .meal h3,
 .help h3 {
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 560;
+  font-family: var(--font-display), "Arial Black", sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.01em;
 }
 
 .eyebrow,
@@ -121,15 +122,19 @@ input {
 .switcher button,
 .secondary,
 .theme-toggle,
-.month-nav button {
+.month-nav button,
+.choice,
+.primary {
   min-height: 44px;
   border: 1px solid var(--line);
+  border-radius: 999px;
   background: var(--secondary);
   color: var(--secondary-ink);
   cursor: pointer;
 }
 
 .switcher button {
+  padding: 0 14px;
   background: var(--sheet);
   color: var(--ink);
 }
@@ -141,7 +146,7 @@ input {
 }
 
 .theme-toggle {
-  padding: 0 12px;
+  padding: 0 16px;
   white-space: nowrap;
 }
 
@@ -166,7 +171,7 @@ input {
 
 .score {
   text-align: right;
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-display), "Arial Black", sans-serif;
   font-size: 2rem;
   line-height: 0.9;
 }
@@ -178,9 +183,7 @@ input {
   color: var(--muted);
 }
 
-.text-btn,
-.choice,
-.primary {
+.text-btn {
   border: 0;
   background: none;
   color: inherit;
@@ -198,6 +201,7 @@ input {
   padding: 14px 14px 12px;
   background: var(--sheet);
   border: 1px solid var(--line);
+  border-radius: 22px;
 }
 
 .meal.next {
@@ -278,9 +282,10 @@ input {
 
 .choice {
   min-height: 64px;
-  padding: 8px;
-  border: 1px solid var(--line);
+  padding: 10px 14px;
+  border-radius: 20px;
   background: var(--bg);
+  color: var(--ink);
   text-align: left;
 }
 
@@ -305,8 +310,9 @@ input {
 .add-food input {
   width: 100%;
   min-height: 44px;
-  padding: 8px 10px;
+  padding: 8px 14px;
   border: 1px solid var(--line);
+  border-radius: 999px;
   background: var(--bg);
   color: var(--ink);
 }
@@ -315,6 +321,8 @@ input {
   width: 100%;
   min-height: 48px;
   margin-top: 12px;
+  padding: 0 16px;
+  border-color: var(--orange);
   background: var(--orange);
   color: var(--orange-ink);
 }
@@ -330,6 +338,7 @@ input {
 .month-nav button {
   width: 44px;
   height: 44px;
+  border-radius: 50%;
   font-size: 1.8rem;
 }
 
@@ -350,7 +359,8 @@ input {
 .cell {
   min-height: 72px;
   padding: 6px 4px;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, var(--line));
+  border-radius: 18px;
   background: var(--sheet);
   color: var(--ink);
   display: grid;
@@ -360,7 +370,7 @@ input {
   cursor: pointer;
 }
 
-.cell.empty {
+.cell.spacer {
   border: 0;
   background: transparent;
 }

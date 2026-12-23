@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Nunito_Sans } from "next/font/google";
+import { Nunito_Sans, Prosto_One } from "next/font/google";
 import "./globals.css";
 
-const display = Fraunces({
+const display = Prosto_One({
+  weight: "400",
   subsets: ["latin"],
   variable: "--font-display",
 });

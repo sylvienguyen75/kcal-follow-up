@@ -462,7 +462,7 @@ function CalendarView({
       </div>
       <div className="grid">
         {cells.map((day, index) => {
-          if (day === null) return <span key={`empty-${index}`} className="cell empty" />;
+          if (day === null) return <span key={`empty-${index}`} className="cell spacer" />;
           const date = isoDate(year, month, day);
           const status = dayStatus(days[date]);
           const done = completedMeals(days[date]);
