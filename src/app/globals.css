@@ -559,6 +559,41 @@ html[data-theme="dark"] .icon-btn {
   margin-top: 18px;
 }
 
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 20;
+}
+
+.sheet-modal {
+  width: min(720px, 100%);
+  max-height: 82vh;
+  overflow: auto;
+  background: var(--sheet);
+  color: var(--ink);
+  border-top: 1px solid var(--line);
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+}
+
+.modal-meal {
+  margin-top: 14px;
+}
+
+.modal-meal ul {
+  margin: 6px 0 0 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.modal-close {
+  width: 100%;
+  margin-top: 8px;
+}
+
 @media (min-width: 720px) {
   .app {
     padding-top: 32px;
