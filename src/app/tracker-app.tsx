@@ -45,7 +45,7 @@ import {
 } from "@/lib/plan";
 
 type MonthDays = Record<string, DayLogs>;
-type Tab = "today" | "calendar" | "help";
+type Tab = "today" | "calendar";
 type Theme = "light" | "dark";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -355,19 +355,6 @@ export function TrackerApp() {
         >
           Calendar
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "help"}
-          className={tab === "help" ? "active" : ""}
-          onClick={() => {
-            setTab("help");
-            setError("");
-            setMealError(null);
-          }}
-        >
-          Phone
-        </button>
       </div>
 
       {error ? <p className="banner">{error}</p> : null}
@@ -440,8 +427,6 @@ export function TrackerApp() {
           }}
         />
       ) : null}
-
-      {tab === "help" ? <HelpView /> : null}
     </div>
   );
 }
@@ -836,23 +821,6 @@ function DayModal({
         </button>
       </section>
     </div>
-  );
-}
-
-function HelpView() {
-  return (
-    <main className="panel help">
-      <h2>Log meals from your phone</h2>
-      <ol>
-        <li>Open this page in Safari or Chrome, then add it to the home screen.</li>
-        <li>After each meal, open the icon. The app opens on today and points to the next meal.</li>
-        <li>
-          Check only what you ate, then tap <strong>I ate this meal</strong>.
-        </li>
-        <li>Use Add to log another food with its grams. Both fields are required.</li>
-        <li>At the end of the day, tap Validate my day.</li>
-      </ol>
-    </main>
   );
 }
 
