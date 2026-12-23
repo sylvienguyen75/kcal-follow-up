@@ -6,6 +6,7 @@ const KEY = "meal-entry-cache-v1";
 export type FoodDraft = {
   name: string;
   grams: string;
+  quantity: string;
   open: boolean;
 };
 
@@ -79,7 +80,8 @@ function asExtras(value: unknown): ExtraFood[] {
     const extra = entry as Record<string, unknown>;
     if (typeof extra.id !== "string" || typeof extra.name !== "string") return [];
     if (typeof extra.grams !== "number" || typeof extra.kcal !== "number") return [];
-    return [{ id: extra.id, name: extra.name, grams: extra.grams, kcal: extra.kcal }];
+    const quantity = typeof extra.quantity === "number" && extra.quantity > 0 ? extra.quantity : undefined;
+    return [{ id: extra.id, name: extra.name, grams: extra.grams, kcal: extra.kcal, ...(quantity ? { quantity } : {}) }];
   });
 }
 
@@ -133,6 +135,7 @@ function readStore(): Store {
       store.drafts[key] = {
         name: typeof draft.name === "string" ? draft.name : "",
         grams: typeof draft.grams === "string" ? draft.grams : "",
+        quantity: typeof draft.quantity === "string" ? draft.quantity : "",
         open: Boolean(draft.open),
       };
     }
@@ -291,7 +294,7 @@ export function readDraft(date: string, mealId: MealId): FoodDraft | null {
 
 export function writeDraft(date: string, mealId: MealId, draft: FoodDraft) {
   const store = readStore();
-  if (!draft.open && draft.name === "" && draft.grams === "") {
+  if (!draft.open && draft.name === "" && draft.grams === "" && draft.quantity === "") {
     delete store.drafts[mealKey(date, mealId)];
   } else {
     store.drafts[mealKey(date, mealId)] = draft;

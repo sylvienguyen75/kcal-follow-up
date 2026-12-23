@@ -6,7 +6,7 @@ html[data-theme="light"] {
   --muted: #6b6b6b;
   --line: #d4d4d4;
   --orange: #f97316;
-  --orange-ink: #111111;
+  --orange-ink: #ffffff;
   --secondary: #111111;
   --secondary-ink: #ffffff;
   --danger: #b42318;
@@ -24,7 +24,7 @@ html[data-theme="dark"] {
   --muted: #a3a3a3;
   --line: #3f3f46;
   --orange: #f97316;
-  --orange-ink: #111111;
+  --orange-ink: #ffffff;
   --secondary: #f5f5f5;
   --secondary-ink: #111111;
   --danger: #fca5a5;
@@ -274,17 +274,14 @@ input {
   border-color: var(--orange);
 }
 
-.meal.done {
-  background: color-mix(in srgb, var(--sheet) 82%, var(--orange));
-}
-
 .meal-head h3 {
   font-size: 1.35rem;
 }
 
 .meal-head span {
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  font-weight: 700;
+  color: var(--ink);
 }
 
 .hint {
@@ -394,13 +391,9 @@ input {
 }
 
 .meal-validate {
-  border-color: #111111;
-  background: #111111;
-  color: #ffffff;
-}
-
-html[data-theme="dark"] .meal-validate {
-  border-color: #f5f5f5;
+  border-color: var(--line);
+  background: #ffffff;
+  color: #111111;
 }
 
 .primary:disabled {
@@ -528,9 +521,16 @@ html[data-theme="dark"] .meal-validate {
   margin-top: 12px;
 }
 
+.add-food.open {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+}
+
 .add-food-extra {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr 1fr auto;
   gap: 8px;
   align-items: end;
 }
@@ -606,9 +606,48 @@ html[data-theme="dark"] .icon-btn {
   gap: 4px;
 }
 
+.outline {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
 .modal-close {
   width: 100%;
   margin-top: 8px;
+}
+
+.month-averages {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.month-averages p {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--sheet);
+}
+
+.month-averages span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.month-averages strong {
+  font-family: var(--font-display), "Arial Black", sans-serif;
+  font-size: 1.2rem;
+  font-weight: 400;
 }
 
 @media (min-width: 720px) {
