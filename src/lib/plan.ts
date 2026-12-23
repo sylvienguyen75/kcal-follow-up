@@ -41,14 +41,14 @@ export const PLAN: PlanMeal[] = [
   {
     id: "breakfast",
     title: "Breakfast",
-    kcal: 407,
+    kcal: 357,
     protein: 33.5,
     fat: 19.9,
     carbs: 23.2,
     items: [
       { id: "pain-40", label: "Whole wheat bread", grams: "40 g", kcal: 100 },
       { id: "oeufs-2", label: "Eggs", grams: "2", kcal: 156 },
-      { id: "jambon-100", label: "White ham", grams: "100 g", kcal: 151, tone: "protein" },
+      { id: "jambon-100", label: "Carré frais & tuna", grams: "60 g", kcal: 101, tone: "protein" },
     ],
   },
   {
