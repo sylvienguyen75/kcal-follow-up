@@ -431,7 +431,11 @@ function TodayView({
             </div>
             {nextMeal === meal.id && !log.mealValidated ? <p className="hint">Next meal to log</p> : null}
             {log.extras.some((extra) => !log.validatedExtras.includes(extra.id)) ? (
-              <p className="hint">Validate this meal again to count the new food.</p>
+              <p className="hint">
+                {log.validatedItems.length > 0 || log.validatedExtras.length > 0 || log.validatedStarch
+                  ? "Validate this meal again to count the new food."
+                  : "Validate this meal to count the added food."}
+              </p>
             ) : null}
             {mealError?.mealId === meal.id ? <p className="hint warn">{mealError.message}</p> : null}
             <ul>
