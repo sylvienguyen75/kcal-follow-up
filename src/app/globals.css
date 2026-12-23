@@ -179,7 +179,7 @@ input {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  align-items: flex-start;
+  align-items: center;
 }
 
 .today-panel {
@@ -282,6 +282,7 @@ input {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .hint {
@@ -426,17 +427,19 @@ input {
 }
 
 .cell {
-  min-height: 72px;
+  aspect-ratio: 1;
+  min-height: 0;
   padding: 6px 4px;
   border: 1px solid color-mix(in srgb, var(--ink) 18%, var(--line));
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--sheet);
   color: var(--ink);
   display: grid;
   justify-items: center;
-  align-content: start;
-  gap: 4px;
+  align-content: center;
+  gap: 2px;
   cursor: pointer;
+  overflow: hidden;
 }
 
 .cell.spacer {
@@ -464,6 +467,35 @@ input {
   font-style: normal;
   font-size: 0.7rem;
   color: var(--muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 719px) {
+  .cell {
+    padding: 2px;
+    border-radius: 8px;
+    gap: 0;
+  }
+
+  .cell strong {
+    font-size: 0.9rem;
+    line-height: 1;
+  }
+
+  .cell em {
+    font-size: 0.55rem;
+    line-height: 1;
+  }
+}
+
+@media (max-width: 359px) {
+  .cell {
+    padding: 1px;
+  }
+
+  .cell em {
+    font-size: 0.48rem;
+  }
 }
 
 .dots {
@@ -664,7 +696,4 @@ html[data-theme="dark"] .icon-btn {
     padding-bottom: 128px;
   }
 
-  .cell {
-    min-height: 84px;
-  }
 }
