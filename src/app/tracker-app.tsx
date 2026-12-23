@@ -388,7 +388,7 @@ function TodayView({
   onValidateDay: () => void;
 }) {
   return (
-    <main className="panel">
+    <main className="panel today-panel">
       <div className="day-head">
         <div>
           <p className="kicker">{date === today ? "Today" : "Selected day"}</p>
@@ -491,7 +491,7 @@ function TodayView({
             <AddFoodForm mealId={meal.id} onAdd={(extra) => onAddFood(meal, extra)} />
             <button
               type="button"
-              className="primary"
+              className="primary meal-validate"
               disabled={savingMeal === meal.id}
               onClick={() => onCompleteMeal(meal)}
             >
@@ -508,6 +508,7 @@ function TodayView({
 }
 
 function AddFoodForm({ mealId, onAdd }: { mealId: MealId; onAdd: (extra: ExtraFood) => void }) {
+  const [open, setOpen] = useState(false);
   const [grams, setGrams] = useState("");
   const [name, setName] = useState("");
   const gramsValue = Number(grams);
@@ -516,7 +517,7 @@ function AddFoodForm({ mealId, onAdd }: { mealId: MealId; onAdd: (extra: ExtraFo
 
   return (
     <form
-      className="add-food"
+      className={open ? "add-food open" : "add-food"}
       onSubmit={(event) => {
         event.preventDefault();
         if (!canEstimate) return;
@@ -528,28 +529,38 @@ function AddFoodForm({ mealId, onAdd }: { mealId: MealId; onAdd: (extra: ExtraFo
         });
         setGrams("");
         setName("");
+        setOpen(false);
       }}
     >
-      <p className="add-title">Add</p>
-      <label>
-        Quantity (grams)
-        <input
-          type="number"
-          min="1"
-          step="1"
-          inputMode="decimal"
-          value={grams}
-          onChange={(event) => setGrams(event.target.value)}
-        />
-      </label>
-      <label>
-        Food
-        <input type="text" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
-      </label>
-      {approx != null ? <p className="muted">Approximate value: {approx} kcal</p> : null}
-      <button type="submit" className="secondary" disabled={!canEstimate}>
-        Add food
-      </button>
+      <input
+        type="text"
+        maxLength={80}
+        value={name}
+        placeholder="Add a food"
+        aria-label="Food"
+        onClick={() => setOpen(true)}
+        onFocus={() => setOpen(true)}
+        onChange={(event) => setName(event.target.value)}
+      />
+      {open ? (
+        <div className="add-food-extra">
+          <label>
+            Quantity (grams)
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="decimal"
+              value={grams}
+              onChange={(event) => setGrams(event.target.value)}
+            />
+          </label>
+          <button type="submit" className="icon-btn" aria-label="Add food" disabled={!canEstimate}>
+            <CheckIcon />
+          </button>
+          {approx != null ? <p className="muted">Approximate value: {approx} kcal</p> : null}
+        </div>
+      ) : null}
     </form>
   );
 }
@@ -677,6 +688,21 @@ function SunIcon() {
       <path
         fill="currentColor"
         d="M11 2h2v3h-2zm0 17h2v3h-2zM2 11h3v2H2zm17 0h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4zm12.1-12.1-1.4-1.4 2.1-2.1 1.4 1.4z"
+      />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M5 12.5 9.5 17 19 7.5"
       />
     </svg>
   );
