@@ -7,7 +7,15 @@ export type PlanItem = {
   id: string;
   label: string;
   grams?: string;
+  kcal: number;
   tone?: "protein" | "veg" | "neutral";
+};
+
+export type ExtraFood = {
+  id: string;
+  name: string;
+  grams: number;
+  kcal: number;
 };
 
 export type PlanMeal = {
@@ -37,9 +45,9 @@ export const PLAN: PlanMeal[] = [
     fat: 19.9,
     carbs: 23.2,
     items: [
-      { id: "pain-40", label: "Whole wheat bread", grams: "40 g" },
-      { id: "oeufs-2", label: "Eggs", grams: "2" },
-      { id: "jambon-100", label: "White ham", grams: "100 g", tone: "protein" },
+      { id: "pain-40", label: "Whole wheat bread", grams: "40 g", kcal: 100 },
+      { id: "oeufs-2", label: "Eggs", grams: "2", kcal: 156 },
+      { id: "jambon-100", label: "White ham", grams: "100 g", kcal: 151, tone: "protein" },
     ],
   },
   {
@@ -51,9 +59,9 @@ export const PLAN: PlanMeal[] = [
     carbs: 43.8,
     starch: true,
     items: [
-      { id: "legumes-200", label: "Vegetables", grams: "200 g", tone: "veg" },
-      { id: "viande-150", label: "Cooked lean meat", grams: "150 g", tone: "protein" },
-      { id: "huile-10", label: "Olive oil", grams: "10 g" },
+      { id: "legumes-200", label: "Vegetables", grams: "200 g", kcal: 50, tone: "veg" },
+      { id: "viande-150", label: "Cooked lean meat", grams: "150 g", kcal: 230, tone: "protein" },
+      { id: "huile-10", label: "Olive oil", grams: "10 g", kcal: 88 },
     ],
   },
   {
@@ -63,7 +71,7 @@ export const PLAN: PlanMeal[] = [
     protein: 22.5,
     fat: 1.9,
     carbs: 1.8,
-    items: [{ id: "whey-30", label: "Whey", grams: "30 g" }],
+    items: [{ id: "whey-30", label: "Whey", grams: "30 g", kcal: 114 }],
   },
   {
     id: "dinner",
@@ -74,17 +82,48 @@ export const PLAN: PlanMeal[] = [
     carbs: 43.8,
     starch: true,
     items: [
-      { id: "legumes-200", label: "Vegetables", grams: "200 g", tone: "veg" },
-      { id: "viande-150", label: "Cooked lean meat", grams: "150 g", tone: "protein" },
-      { id: "huile-10", label: "Olive oil", grams: "10 g" },
+      { id: "legumes-200", label: "Vegetables", grams: "200 g", kcal: 50, tone: "veg" },
+      { id: "viande-150", label: "Cooked lean meat", grams: "150 g", kcal: 230, tone: "protein" },
+      { id: "huile-10", label: "Olive oil", grams: "10 g", kcal: 88 },
     ],
   },
 ];
 
-export const STARCH_OPTIONS: { id: StarchChoice; label: string; grams: string }[] = [
-  { id: "feculent", label: "Cooked starch", grams: "120 g" },
-  { id: "pain", label: "Whole wheat bread", grams: "60 g" },
+export const STARCH_OPTIONS: { id: StarchChoice; label: string; grams: string; kcal: number }[] = [
+  { id: "feculent", label: "Cooked starch", grams: "120 g", kcal: 130 },
+  { id: "pain", label: "Whole wheat bread", grams: "60 g", kcal: 150 },
 ];
+
+const FOOD_KCAL_PER_100G: { match: string; kcal: number }[] = [
+  { match: "olive oil", kcal: 884 },
+  { match: "oil", kcal: 884 },
+  { match: "whey", kcal: 380 },
+  { match: "bread", kcal: 250 },
+  { match: "chicken", kcal: 165 },
+  { match: "salmon", kcal: 200 },
+  { match: "fish", kcal: 120 },
+  { match: "ham", kcal: 110 },
+  { match: "egg", kcal: 140 },
+  { match: "rice", kcal: 130 },
+  { match: "pasta", kcal: 150 },
+  { match: "potato", kcal: 80 },
+  { match: "yogurt", kcal: 60 },
+  { match: "banana", kcal: 90 },
+  { match: "apple", kcal: 52 },
+  { match: "vegetable", kcal: 30 },
+  { match: "salad", kcal: 20 },
+];
+
+export function estimateFoodKcal(name: string, grams: number): number {
+  const normalized = name.trim().toLowerCase();
+  const found = FOOD_KCAL_PER_100G.find((entry) => normalized.includes(entry.match));
+  const per100 = found?.kcal ?? 120;
+  return Math.max(1, Math.round((per100 * grams) / 100));
+}
+
+export function starchKcal(choice: StarchChoice | null): number {
+  return STARCH_OPTIONS.find((option) => option.id === choice)?.kcal ?? 0;
+}
 
 export function mealById(id: MealId): PlanMeal {
   const meal = PLAN.find((entry) => entry.id === id);
@@ -105,6 +144,20 @@ export function isMealComplete(
   const itemsDone = meal.items.every((item) => checked.has(item.id));
   if (!meal.starch) return itemsDone;
   return itemsDone && starchChoice !== null;
+}
+
+export function validatedMealKcal(
+  meal: PlanMeal,
+  validatedItems: string[],
+  validatedStarch: StarchChoice | null,
+  extras: ExtraFood[],
+  validatedExtras: string[],
+): number {
+  const items = new Set(validatedItems);
+  const extraIds = new Set(validatedExtras);
+  const itemKcal = meal.items.filter((item) => items.has(item.id)).reduce((sum, item) => sum + item.kcal, 0);
+  const extraKcal = extras.filter((extra) => extraIds.has(extra.id)).reduce((sum, extra) => sum + extra.kcal, 0);
+  return itemKcal + extraKcal + (meal.starch ? starchKcal(validatedStarch) : 0);
 }
 
 export function mealProgress(

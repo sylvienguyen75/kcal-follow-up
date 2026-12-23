@@ -12,34 +12,28 @@ import {
   todayInParis,
   weekdayMondayFirst,
 } from "@/lib/dates";
+import type { DayLogs, MealLog } from "@/lib/logs";
+import { emptyLog } from "@/lib/meal-log";
 import {
   DAILY_TARGET,
+  estimateFoodKcal,
   isMealComplete,
   mealProgress,
   PLAN,
   STARCH_OPTIONS,
+  validatedMealKcal,
+  type ExtraFood,
   type MealId,
   type PlanMeal,
   type StarchChoice,
 } from "@/lib/plan";
 
-type MealLog = {
-  mealId: MealId;
-  checkedItems: string[];
-  starchChoice: StarchChoice | null;
-  note: string;
-};
-
-type DayLogs = Partial<Record<MealId, MealLog>>;
 type MonthDays = Record<string, DayLogs>;
 type Tab = "today" | "calendar" | "help";
 type Theme = "light" | "dark";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-
-function emptyLog(mealId: MealId): MealLog {
-  return { mealId, checkedItems: [], starchChoice: null, note: "" };
-}
+const themeListeners = new Set<() => void>();
 
 function logFor(day: DayLogs | undefined, mealId: MealId): MealLog {
   return day?.[mealId] ?? emptyLog(mealId);
@@ -52,7 +46,7 @@ function dayStatus(day: DayLogs | undefined): "empty" | "partial" | "complete" {
   ).length;
   const started = PLAN.some((meal) => {
     const log = logFor(day, meal.id);
-    return log.checkedItems.length > 0 || log.starchChoice !== null || log.note !== "";
+    return log.checkedItems.length > 0 || log.starchChoice !== null || log.extras.length > 0 || log.mealValidated;
   });
   if (complete === PLAN.length) return "complete";
   if (started) return "partial";
@@ -60,12 +54,15 @@ function dayStatus(day: DayLogs | undefined): "empty" | "partial" | "complete" {
 }
 
 function completedMeals(day: DayLogs | undefined): number {
-  return PLAN.filter((meal) =>
-    isMealComplete(meal, logFor(day, meal.id).checkedItems, logFor(day, meal.id).starchChoice),
-  ).length;
+  return PLAN.filter((meal) => logFor(day, meal.id).mealValidated).length;
 }
 
-const themeListeners = new Set<() => void>();
+function dayValidatedKcal(day: DayLogs | undefined): number {
+  return PLAN.reduce((sum, meal) => {
+    const log = logFor(day, meal.id);
+    return sum + validatedMealKcal(meal, log.validatedItems, log.validatedStarch, log.extras, log.validatedExtras);
+  }, 0);
+}
 
 function readTheme(): Theme {
   if (typeof window === "undefined") return "light";
@@ -93,10 +90,11 @@ export function TrackerApp() {
   const [year, setYear] = useState(parsedToday.year);
   const [month, setMonth] = useState(parsedToday.month);
   const [days, setDays] = useState<MonthDays>({});
+  const [validations, setValidations] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [savingMeal, setSavingMeal] = useState<MealId | null>(null);
-  const [starchWarning, setStarchWarning] = useState<MealId | null>(null);
+  const [daySaved, setDaySaved] = useState(false);
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "light" as Theme);
   const nextMeal = suggestedMeal();
 
@@ -109,10 +107,13 @@ export function TrackerApp() {
     fetch(`/api/month?year=${year}&month=${month}`)
       .then(async (response) => {
         if (!response.ok) throw new Error("load failed");
-        return response.json() as Promise<{ days: MonthDays }>;
+        return response.json() as Promise<{ days: MonthDays; validations: Record<string, number> }>;
       })
       .then((payload) => {
-        if (!cancelled) setDays(payload.days ?? {});
+        if (!cancelled) {
+          setDays(payload.days ?? {});
+          setValidations(payload.validations ?? {});
+        }
       })
       .catch(() => {
         if (!cancelled) setError("Could not load tracking. Try again.");
@@ -127,6 +128,7 @@ export function TrackerApp() {
 
   const selectedDay = days[selectedDate];
   const mealsDone = completedMeals(selectedDay);
+  const eatenKcal = dayValidatedKcal(selectedDay);
 
   const monthStats = useMemo(() => {
     const totalDays = daysInMonth(year, month);
@@ -147,6 +149,7 @@ export function TrackerApp() {
   async function persist(date: string, log: MealLog) {
     setSavingMeal(log.mealId);
     setError("");
+    setDaySaved(false);
     setDays((current) => ({
       ...current,
       [date]: { ...current[date], [log.mealId]: log },
@@ -155,13 +158,7 @@ export function TrackerApp() {
       const response = await fetch("/api/meal", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          date,
-          mealId: log.mealId,
-          checkedItems: log.checkedItems,
-          starchChoice: log.starchChoice,
-          note: log.note,
-        }),
+        body: JSON.stringify({ date, ...log }),
       });
       if (!response.ok) throw new Error("save failed");
     } catch {
@@ -180,6 +177,7 @@ export function TrackerApp() {
     const parsed = parseIsoDate(date);
     if (!parsed) return;
     setSelectedDate(date);
+    setDaySaved(false);
     if (parsed.year !== year || parsed.month !== month) {
       setLoading(true);
       setError("");
@@ -195,6 +193,23 @@ export function TrackerApp() {
     setError("");
     setYear(next.year);
     setMonth(next.month);
+  }
+
+  async function validateDay() {
+    setError("");
+    try {
+      const response = await fetch("/api/day", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ date: selectedDate }),
+      });
+      if (!response.ok) throw new Error("day save failed");
+      const payload = (await response.json()) as { totalKcal: number };
+      setValidations((current) => ({ ...current, [selectedDate]: payload.totalKcal }));
+      setDaySaved(true);
+    } catch {
+      setError("Could not validate the day. Try again.");
+    }
   }
 
   return (
@@ -219,7 +234,7 @@ export function TrackerApp() {
 
       <div className="switcher" role="tablist" aria-label="Main views">
         <button type="button" role="tab" aria-selected={tab === "today"} className={tab === "today" ? "active" : ""} onClick={() => setTab("today")}>
-          Day
+          Today
         </button>
         <button type="button" role="tab" aria-selected={tab === "calendar"} className={tab === "calendar" ? "active" : ""} onClick={() => setTab("calendar")}>
           Calendar
@@ -237,6 +252,9 @@ export function TrackerApp() {
           today={today}
           day={selectedDay}
           mealsDone={mealsDone}
+          eatenKcal={eatenKcal}
+          dayValidated={validations[selectedDate] != null}
+          daySaved={daySaved}
           loading={loading}
           nextMeal={selectedDate === today ? nextMeal : null}
           savingMeal={savingMeal}
@@ -248,24 +266,25 @@ export function TrackerApp() {
               : [...current.checkedItems, itemId];
             updateMeal(meal, { checkedItems: checked });
           }}
-          starchWarning={starchWarning}
-          onStarch={(meal, choice) => {
-            setStarchWarning(null);
-            updateMeal(meal, { starchChoice: choice });
-          }}
+          onStarch={(meal, choice) => updateMeal(meal, { starchChoice: choice })}
           onCompleteMeal={(meal) => {
             const current = logFor(days[selectedDate], meal.id);
-            if (meal.starch && current.starchChoice === null) {
-              setStarchWarning(meal.id);
+            if (current.checkedItems.length === 0 && current.starchChoice === null && current.extras.length === 0) {
+              setError("Check at least one food before validating this meal.");
               return;
             }
-            setStarchWarning(null);
             updateMeal(meal, {
-              checkedItems: meal.items.map((item) => item.id),
-              starchChoice: meal.starch ? current.starchChoice : null,
+              validatedItems: current.checkedItems,
+              validatedStarch: meal.starch ? current.starchChoice : null,
+              validatedExtras: current.extras.map((extra) => extra.id),
+              mealValidated: true,
             });
           }}
-          onNote={(meal, note) => updateMeal(meal, { note })}
+          onAddFood={(meal, extra) => {
+            const current = logFor(days[selectedDate], meal.id);
+            updateMeal(meal, { extras: [...current.extras, extra] });
+          }}
+          onValidateDay={() => void validateDay()}
         />
       ) : null}
 
@@ -294,29 +313,35 @@ function TodayView({
   today,
   day,
   mealsDone,
+  eatenKcal,
+  dayValidated,
+  daySaved,
   loading,
   nextMeal,
   savingMeal,
-  starchWarning,
   onBackToday,
   onToggleItem,
   onStarch,
   onCompleteMeal,
-  onNote,
+  onAddFood,
+  onValidateDay,
 }: {
   date: string;
   today: string;
   day: DayLogs | undefined;
   mealsDone: number;
+  eatenKcal: number;
+  dayValidated: boolean;
+  daySaved: boolean;
   loading: boolean;
   nextMeal: MealId | null;
   savingMeal: MealId | null;
-  starchWarning: MealId | null;
   onBackToday: () => void;
   onToggleItem: (meal: PlanMeal, itemId: string) => void;
   onStarch: (meal: PlanMeal, choice: StarchChoice) => void;
   onCompleteMeal: (meal: PlanMeal) => void;
-  onNote: (meal: PlanMeal, note: string) => void;
+  onAddFood: (meal: PlanMeal, extra: ExtraFood) => void;
+  onValidateDay: () => void;
 }) {
   return (
     <main className="panel">
@@ -326,10 +351,14 @@ function TodayView({
           <h2>{formatLongDate(date)}</h2>
         </div>
         <p className="score">
-          {mealsDone}/4
-          <span>meals</span>
+          {eatenKcal}
+          <span>/ {DAILY_TARGET.kcal} kcal</span>
         </p>
       </div>
+      <p className="muted">
+        {mealsDone}/4 meals validated · day target {eatenKcal >= DAILY_TARGET.kcal ? "reached" : "not reached"}
+        {dayValidated ? " · day validated" : ""}
+      </p>
       {date !== today ? (
         <button type="button" className="text-btn" onClick={onBackToday}>
           Back to today
@@ -339,41 +368,54 @@ function TodayView({
       {PLAN.map((meal) => {
         const log = logFor(day, meal.id);
         const progress = mealProgress(meal, log.checkedItems, log.starchChoice);
-        const complete = isMealComplete(meal, log.checkedItems, log.starchChoice);
+        const mealKcal = validatedMealKcal(meal, log.validatedItems, log.validatedStarch, log.extras, log.validatedExtras);
+        const reached = mealKcal >= meal.kcal;
         return (
-          <section key={meal.id} className={`meal ${complete ? "done" : ""} ${nextMeal === meal.id ? "next" : ""}`}>
+          <section key={meal.id} className={`meal ${log.mealValidated ? "done" : ""} ${nextMeal === meal.id ? "next" : ""}`}>
             <div className="meal-head">
               <div>
                 <h3>{meal.title}</h3>
                 <p>
-                  ≈{meal.kcal} kcal · P {meal.protein} · F {meal.fat} · C {meal.carbs}
+                  {mealKcal} / {meal.kcal} kcal · {reached ? "target reached" : "target not reached"}
                 </p>
               </div>
               <span>
                 {progress.done}/{progress.total}
               </span>
             </div>
-            {nextMeal === meal.id && !complete ? <p className="hint">Next meal to check</p> : null}
+            {nextMeal === meal.id && !log.mealValidated ? <p className="hint">Next meal to log</p> : null}
             <ul>
               {meal.items.map((item) => {
                 const checked = log.checkedItems.includes(item.id);
+                const validated = log.validatedItems.includes(item.id);
                 return (
                   <li key={item.id}>
                     <label className={`row ${item.tone ?? "neutral"} ${checked ? "checked" : ""}`}>
                       <input type="checkbox" checked={checked} onChange={() => onToggleItem(meal, item.id)} />
                       <span className="grams">{item.grams}</span>
-                      <span className="label">{item.label}</span>
+                      <span className="label">
+                        {item.label}
+                        {validated ? ` · ${item.kcal} kcal` : ""}
+                      </span>
                     </label>
                   </li>
                 );
               })}
+              {log.extras.map((extra) => (
+                <li key={extra.id}>
+                  <div className="row checked">
+                    <span />
+                    <span className="grams">{extra.grams} g</span>
+                    <span className="label">
+                      {extra.name} · ≈{extra.kcal} kcal
+                    </span>
+                  </div>
+                </li>
+              ))}
             </ul>
             {meal.starch ? (
-              <fieldset className={`starch ${starchWarning === meal.id ? "needed" : ""}`}>
+              <fieldset className="starch">
                 <legend>Meal starch</legend>
-                {starchWarning === meal.id ? (
-                  <p className="hint warn">Choose 120 g cooked starch or 60 g whole wheat bread.</p>
-                ) : null}
                 <div className="choices">
                   {STARCH_OPTIONS.map((option) => (
                     <button
@@ -389,31 +431,69 @@ function TodayView({
                 </div>
               </fieldset>
             ) : null}
-            <label className="note">
-              Note
-              <input
-                type="text"
-                maxLength={280}
-                defaultValue={log.note}
-                key={`${date}-${meal.id}-${log.note}`}
-                placeholder="E.g. chicken, zucchini, rice"
-                onBlur={(event) => {
-                  if (event.target.value.trim() !== log.note) onNote(meal, event.target.value);
-                }}
-              />
-            </label>
+            <AddFoodForm mealId={meal.id} onAdd={(extra) => onAddFood(meal, extra)} />
             <button
               type="button"
               className="primary"
-              disabled={complete || savingMeal === meal.id}
+              disabled={savingMeal === meal.id}
               onClick={() => onCompleteMeal(meal)}
             >
-              {complete ? "Meal checked" : "I ate this meal"}
+              I ate this meal
             </button>
           </section>
         );
       })}
+      <button type="button" className="primary day-validate" onClick={onValidateDay}>
+        {daySaved ? "Day validated" : "Validate my day"}
+      </button>
     </main>
+  );
+}
+
+function AddFoodForm({ mealId, onAdd }: { mealId: MealId; onAdd: (extra: ExtraFood) => void }) {
+  const [grams, setGrams] = useState("");
+  const [name, setName] = useState("");
+  const gramsValue = Number(grams);
+  const canEstimate = name.trim() !== "" && Number.isFinite(gramsValue) && gramsValue > 0;
+  const approx = canEstimate ? estimateFoodKcal(name, gramsValue) : null;
+
+  return (
+    <form
+      className="add-food"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!canEstimate) return;
+        onAdd({
+          id: `${mealId}-${Date.now()}`,
+          name: name.trim(),
+          grams: gramsValue,
+          kcal: estimateFoodKcal(name, gramsValue),
+        });
+        setGrams("");
+        setName("");
+      }}
+    >
+      <p className="add-title">Add</p>
+      <label>
+        Quantity (grams)
+        <input
+          type="number"
+          min="1"
+          step="1"
+          inputMode="decimal"
+          value={grams}
+          onChange={(event) => setGrams(event.target.value)}
+        />
+      </label>
+      <label>
+        Food
+        <input type="text" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      {approx != null ? <p className="muted">Approximate value: {approx} kcal</p> : null}
+      <button type="submit" className="secondary" disabled={!canEstimate}>
+        Add food
+      </button>
+    </form>
   );
 }
 
@@ -482,8 +562,7 @@ function CalendarView({
               <span className="dots" aria-hidden="true">
                 {PLAN.map((meal) => {
                   const log = logFor(days[date], meal.id);
-                  const complete = isMealComplete(meal, log.checkedItems, log.starchChoice);
-                  return <i key={meal.id} className={complete ? "on" : ""} />;
+                  return <i key={meal.id} className={log.mealValidated ? "on" : ""} />;
                 })}
               </span>
               <em>{done === 0 ? " " : `${done}/4`}</em>
@@ -514,18 +593,11 @@ function HelpView() {
         <li>Open this page in Safari or Chrome, then add it to the home screen.</li>
         <li>After each meal, open the icon. The app opens on today and points to the next meal.</li>
         <li>
-          If you ate the plan as written, tap <strong>I ate this meal</strong>.
+          Check only what you ate, then tap <strong>I ate this meal</strong>.
         </li>
-        <li>If you ate only part of it, check each line with its grams. At lunch and dinner, choose 120 g cooked starch or 60 g whole wheat bread.</li>
-        <li>The calendar updates on its own. A day is complete when all 4 meals are checked.</li>
+        <li>Use Add to log another food with its grams. Both fields are required.</li>
+        <li>At the end of the day, tap Validate my day.</li>
       </ol>
-      <h3>Daily checklist</h3>
-      <ul className="plain">
-        <li>Breakfast: 40 g whole wheat bread, 2 eggs, 100 g white ham</li>
-        <li>Lunch: 200 g vegetables, 150 g cooked lean meat, 120 g cooked starch or 60 g whole wheat bread, 10 g olive oil</li>
-        <li>Snack: 30 g whey</li>
-        <li>Dinner: 200 g vegetables, 150 g cooked lean meat, 120 g cooked starch or 60 g whole wheat bread, 10 g olive oil</li>
-      </ul>
     </main>
   );
 }

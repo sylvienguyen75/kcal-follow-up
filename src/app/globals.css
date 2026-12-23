@@ -474,6 +474,32 @@ input {
   gap: 10px;
 }
 
+.add-food {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.add-title {
+  font-weight: 700;
+}
+
+.add-food label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.add-food .secondary,
+.day-validate {
+  width: 100%;
+}
+
+.day-validate {
+  margin-top: 18px;
+}
+
 @media (min-width: 720px) {
   .app {
     padding-top: 32px;
