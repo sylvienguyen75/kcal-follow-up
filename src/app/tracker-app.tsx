@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   daysInMonth,
   formatLongDate,
@@ -34,7 +34,6 @@ import { emptyLog } from "@/lib/meal-log";
 import {
   DAILY_TARGET,
   estimateFoodKcal,
-  isMealComplete,
   mealProgress,
   PLAN,
   STARCH_OPTIONS,
@@ -54,20 +53,6 @@ const themeListeners = new Set<() => void>();
 
 function logFor(day: DayLogs | undefined, mealId: MealId): MealLog {
   return day?.[mealId] ?? emptyLog(mealId);
-}
-
-function dayStatus(day: DayLogs | undefined): "empty" | "partial" | "complete" {
-  if (!day) return "empty";
-  const complete = PLAN.filter((meal) =>
-    isMealComplete(meal, logFor(day, meal.id).checkedItems, logFor(day, meal.id).starchChoice),
-  ).length;
-  const started = PLAN.some((meal) => {
-    const log = logFor(day, meal.id);
-    return log.checkedItems.length > 0 || log.starchChoice !== null || log.extras.length > 0 || log.mealValidated;
-  });
-  if (complete === PLAN.length) return "complete";
-  if (started) return "partial";
-  return "empty";
 }
 
 function completedMeals(day: DayLogs | undefined): number {
@@ -139,6 +124,7 @@ export function TrackerApp() {
   const [savingMeal, setSavingMeal] = useState<MealId | null>(null);
   const [daySaved, setDaySaved] = useState(false);
   const [readyMonth, setReadyMonth] = useState("");
+  const [modalDate, setModalDate] = useState<string | null>(null);
   const daysRef = useRef<MonthDays>({});
   const monthTokenRef = useRef("");
   const selectedDateRef = useRef(selectedDate);
@@ -211,18 +197,6 @@ export function TrackerApp() {
   const selectedDay = visibleDays[selectedDate];
   const mealsDone = completedMeals(selectedDay);
   const eatenKcal = dayValidatedKcal(selectedDay);
-
-  const monthStats = useMemo(() => {
-    const totalDays = daysInMonth(year, month);
-    let completeDays = 0;
-    let loggedDays = 0;
-    for (let day = 1; day <= totalDays; day += 1) {
-      const status = dayStatus(visibleDays[isoDate(year, month, day)]);
-      if (status === "complete") completeDays += 1;
-      if (status !== "empty") loggedDays += 1;
-    }
-    return { completeDays, loggedDays, totalDays };
-  }, [visibleDays, month, year]);
 
   function toggleTheme() {
     writeTheme(theme === "dark" ? "light" : "dark");
@@ -452,12 +426,18 @@ export function TrackerApp() {
           month={month}
           today={today}
           selectedDate={selectedDate}
-          days={visibleDays}
+          validations={visibleValidations}
           loading={loading}
-          stats={monthStats}
+          modalDate={modalDate}
+          modalDay={modalDate ? visibleDays[modalDate] : undefined}
           onPrev={() => goMonth(-1)}
           onNext={() => goMonth(1)}
-          onOpenDay={openDay}
+          onOpenDay={(date) => setModalDate(date)}
+          onCloseModal={() => setModalDate(null)}
+          onEditDay={(date) => {
+            setModalDate(null);
+            openDay(date);
+          }}
         />
       ) : null}
 
@@ -704,23 +684,29 @@ function CalendarView({
   month,
   today,
   selectedDate,
-  days,
+  validations,
   loading,
-  stats,
+  modalDate,
+  modalDay,
   onPrev,
   onNext,
   onOpenDay,
+  onCloseModal,
+  onEditDay,
 }: {
   year: number;
   month: number;
   today: string;
   selectedDate: string;
-  days: MonthDays;
+  validations: Record<string, number>;
   loading: boolean;
-  stats: { completeDays: number; loggedDays: number; totalDays: number };
+  modalDate: string | null;
+  modalDay: DayLogs | undefined;
   onPrev: () => void;
   onNext: () => void;
   onOpenDay: (date: string) => void;
+  onCloseModal: () => void;
+  onEditDay: (date: string) => void;
 }) {
   const total = daysInMonth(year, month);
   const offset = weekdayMondayFirst(year, month, 1);
@@ -737,10 +723,6 @@ function CalendarView({
           ›
         </button>
       </div>
-      <p className="muted">
-        {stats.completeDays} complete day{stats.completeDays === 1 ? "" : "s"} · {stats.loggedDays} started day
-        {stats.loggedDays === 1 ? "" : "s"} of {stats.totalDays}
-      </p>
       {loading ? <p className="muted">Loading month…</p> : null}
       <div className="weekdays">
         {WEEKDAYS.map((label, index) => (
@@ -751,39 +733,109 @@ function CalendarView({
         {cells.map((day, index) => {
           if (day === null) return <span key={`empty-${index}`} className="cell spacer" />;
           const date = isoDate(year, month, day);
-          const status = dayStatus(days[date]);
-          const done = completedMeals(days[date]);
+          const kcal = validations[date];
           return (
             <button
               key={date}
               type="button"
-              className={`cell ${status} ${date === today ? "today" : ""} ${date === selectedDate ? "selected" : ""}`}
+              className={`cell ${date === today ? "today" : ""} ${date === selectedDate ? "selected" : ""}`}
               onClick={() => onOpenDay(date)}
             >
               <strong>{day}</strong>
-              <span className="dots" aria-hidden="true">
-                {PLAN.map((meal) => {
-                  const log = logFor(days[date], meal.id);
-                  return <i key={meal.id} className={log.mealValidated ? "on" : ""} />;
-                })}
-              </span>
-              <em>{done === 0 ? " " : `${done}/4`}</em>
+              <em>{kcal == null ? " " : `${kcal} kcal`}</em>
             </button>
           );
         })}
       </div>
-      <ul className="legend">
-        <li>
-          <i className="swatch" /> Nothing checked
-        </li>
-        <li>
-          <i className="swatch partial" /> Day started
-        </li>
-        <li>
-          <i className="swatch full" /> 4 meals checked
-        </li>
-      </ul>
+      {modalDate ? (
+        <DayModal
+          date={modalDate}
+          day={modalDay}
+          kcal={validations[modalDate]}
+          onClose={onCloseModal}
+          onEdit={() => onEditDay(modalDate)}
+        />
+      ) : null}
     </main>
+  );
+}
+
+function DayModal({
+  date,
+  day,
+  kcal,
+  onClose,
+  onEdit,
+}: {
+  date: string;
+  day: DayLogs | undefined;
+  kcal: number | undefined;
+  onClose: () => void;
+  onEdit: () => void;
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <section className="sheet-modal" role="dialog" aria-modal="true" aria-labelledby="day-modal-title" onClick={(event) => event.stopPropagation()}>
+        <div className="meal-head">
+          <div>
+            <p className="kicker">Day log</p>
+            <h2 id="day-modal-title">{formatLongDate(date)}</h2>
+          </div>
+          <p className="score">
+            {kcal ?? "—"}
+            <span>kcal</span>
+          </p>
+        </div>
+        {PLAN.map((meal) => {
+          const log = logFor(day, meal.id);
+          const mealKcal = validatedMealKcal(meal, log.validatedItems, log.validatedStarch, log.extras, log.validatedExtras);
+          return (
+            <div key={meal.id} className="modal-meal">
+              <h3>{meal.title}</h3>
+              <p className="muted">
+                {mealKcal} / {meal.kcal} kcal
+              </p>
+              <ul>
+                {meal.items
+                  .filter((item) => log.validatedItems.includes(item.id))
+                  .map((item) => (
+                    <li key={item.id}>
+                      {item.grams} {item.label}
+                    </li>
+                  ))}
+                {log.validatedStarch ? (
+                  <li>
+                    {STARCH_OPTIONS.find((option) => option.id === log.validatedStarch)?.grams}{" "}
+                    {STARCH_OPTIONS.find((option) => option.id === log.validatedStarch)?.label}
+                  </li>
+                ) : null}
+                {log.extras
+                  .filter((extra) => log.validatedExtras.includes(extra.id))
+                  .map((extra) => (
+                    <li key={extra.id}>
+                      {extra.grams} g {extra.name} · ≈{extra.kcal} kcal
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          );
+        })}
+        <button type="button" className="primary" onClick={onEdit}>
+          Edit
+        </button>
+        <button type="button" className="secondary modal-close" onClick={onClose}>
+          Close
+        </button>
+      </section>
+    </div>
   );
 }
 
