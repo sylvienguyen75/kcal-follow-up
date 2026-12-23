@@ -1,0 +1,427 @@
+:root {
+  --paper: #f3eadb;
+  --sheet: #fffaf1;
+  --ink: #1c1915;
+  --muted: #6d645a;
+  --line: #d8ccb8;
+  --red: #b42318;
+  --green: #2f6b3a;
+  --gold: #8a5a12;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  min-height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans), "Avenir Next", sans-serif;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.app {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: calc(18px + env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom));
+}
+
+.top h1,
+.day-head h2,
+.month-nav h2,
+.help h2,
+.meal h3,
+.help h3 {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 560;
+}
+
+.eyebrow,
+.kicker {
+  color: var(--muted);
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.top h1 {
+  font-size: 2.4rem;
+  line-height: 1;
+  margin: 6px 0 8px;
+}
+
+.macros,
+.muted,
+.meal-head p,
+.hint {
+  color: var(--muted);
+}
+
+.hint.warn {
+  color: var(--red);
+  margin: 6px 0 8px;
+}
+
+.starch.needed .choice {
+  border-color: var(--red);
+}
+
+.boot {
+  padding: 32px 16px;
+  color: var(--muted);
+}
+
+.banner {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: #f8d7d3;
+  color: var(--red);
+}
+
+.panel {
+  margin-top: 18px;
+}
+
+.day-head,
+.month-nav,
+.meal-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.day-head h2,
+.month-nav h2,
+.help h2 {
+  font-size: 1.7rem;
+}
+
+.day-head h2,
+.month-nav h2 {
+  text-transform: capitalize;
+}
+
+.score {
+  text-align: right;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 2rem;
+  line-height: 0.9;
+}
+
+.score span {
+  display: block;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.text-btn,
+.month-nav button,
+.tabs button,
+.choice,
+.complete {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.text-btn {
+  margin: 10px 0 0;
+  color: var(--red);
+  text-decoration: underline;
+}
+
+.meal {
+  margin-top: 16px;
+  padding: 14px 14px 12px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+}
+
+.meal.next {
+  border-color: var(--ink);
+}
+
+.meal.done {
+  background: #f4f7ef;
+}
+
+.meal-head h3 {
+  font-size: 1.35rem;
+}
+
+.meal-head span {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.hint {
+  margin-top: 8px;
+  font-size: 0.9rem;
+}
+
+.meal ul {
+  list-style: none;
+  margin-top: 10px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 28px 72px 1fr;
+  gap: 8px;
+  align-items: center;
+  min-height: 52px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.row input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--ink);
+}
+
+.grams {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.row.protein .label {
+  color: var(--red);
+}
+
+.row.veg .label {
+  color: var(--green);
+}
+
+.row.checked .label,
+.row.checked .grams {
+  text-decoration: line-through;
+  opacity: 0.62;
+}
+
+.starch {
+  border: 0;
+  margin-top: 8px;
+}
+
+.starch legend {
+  color: var(--muted);
+  font-size: 0.88rem;
+  margin-bottom: 8px;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.choice {
+  min-height: 64px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  text-align: left;
+}
+
+.choice strong {
+  display: block;
+}
+
+.choice.on {
+  border-color: var(--ink);
+  background: #efe4cf;
+}
+
+.note {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.note input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+}
+
+.complete {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  background: var(--ink);
+  color: var(--sheet);
+}
+
+.complete:disabled {
+  background: var(--green);
+}
+
+.month-nav {
+  align-items: center;
+}
+
+.month-nav button {
+  width: 44px;
+  height: 44px;
+  font-size: 1.8rem;
+}
+
+.weekdays,
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.weekdays {
+  margin: 14px 0 6px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 0.8rem;
+}
+
+.cell {
+  min-height: 72px;
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+}
+
+.cell.empty {
+  border: 0;
+  background: transparent;
+}
+
+.cell.today {
+  outline: 2px solid var(--ink);
+}
+
+.cell.selected {
+  background: #efe4cf;
+}
+
+.cell.partial {
+  background: #f7edd8;
+}
+
+.cell.complete {
+  background: #e5efdf;
+}
+
+.cell em {
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.dots {
+  display: flex;
+  gap: 3px;
+}
+
+.dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+  display: block;
+}
+
+.legend .swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--sheet);
+  display: block;
+  flex: 0 0 12px;
+}
+
+.dots i.on {
+  background: var(--green);
+}
+
+.legend {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  list-style: none;
+  color: var(--muted);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend .swatch.partial {
+  background: #f7edd8;
+}
+
+.legend .swatch.full {
+  background: #e5efdf;
+}
+
+.help ol,
+.help .plain {
+  margin: 12px 0 18px 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.tabs {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: min(720px, 100%);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.tabs button {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: var(--sheet);
+}
+
+.tabs button.active {
+  background: var(--ink);
+  color: var(--sheet);
+}
+
+@media (min-width: 720px) {
+  .app {
+    padding-top: 32px;
+  }
+
+  .cell {
+    min-height: 84px;
+  }
+}
