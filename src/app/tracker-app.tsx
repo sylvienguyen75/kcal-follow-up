@@ -5,6 +5,7 @@ import {
   daysInMonth,
   formatLongDate,
   formatMonthTitle,
+  formatShortDate,
   isoDate,
   parseIsoDate,
   shiftMonth,
@@ -33,8 +34,9 @@ import type { DayLogs, MealLog } from "@/lib/logs";
 import { emptyLog } from "@/lib/meal-log";
 import {
   DAILY_TARGET,
+  checkedMealKcal,
+  estimateFoodByQuantity,
   estimateFoodKcal,
-  mealProgress,
   PLAN,
   STARCH_OPTIONS,
   validatedMealKcal,
@@ -53,10 +55,6 @@ const themeListeners = new Set<() => void>();
 
 function logFor(day: DayLogs | undefined, mealId: MealId): MealLog {
   return day?.[mealId] ?? emptyLog(mealId);
-}
-
-function completedMeals(day: DayLogs | undefined): number {
-  return PLAN.filter((meal) => logFor(day, meal.id).mealValidated).length;
 }
 
 function dayValidatedKcal(day: DayLogs | undefined): number {
@@ -195,7 +193,6 @@ export function TrackerApp() {
   const unsynced = pendingCount();
   void cacheTick;
   const selectedDay = visibleDays[selectedDate];
-  const mealsDone = completedMeals(selectedDay);
   const eatenKcal = dayValidatedKcal(selectedDay);
 
   function toggleTheme() {
@@ -365,7 +362,6 @@ export function TrackerApp() {
           date={selectedDate}
           today={today}
           day={selectedDay}
-          mealsDone={mealsDone}
           eatenKcal={eatenKcal}
           dayValidated={visibleValidations[selectedDate] != null}
           daySaved={daySaved}
@@ -435,7 +431,6 @@ function TodayView({
   date,
   today,
   day,
-  mealsDone,
   eatenKcal,
   dayValidated,
   daySaved,
@@ -453,7 +448,6 @@ function TodayView({
   date: string;
   today: string;
   day: DayLogs | undefined;
-  mealsDone: number;
   eatenKcal: number;
   dayValidated: boolean;
   daySaved: boolean;
@@ -472,8 +466,7 @@ function TodayView({
     <main className="panel today-panel">
       <div className="day-head">
         <div className="day-head-date">
-          <p className="kicker">{date === today ? "Today" : "Selected day"}</p>
-          <h2>{formatLongDate(date)}</h2>
+          <h2>{formatShortDate(date)}</h2>
         </div>
         <div className="day-head-actions">
           <p className="score">
@@ -481,14 +474,10 @@ function TodayView({
             <span>/ {DAILY_TARGET.kcal} kcal</span>
           </p>
           <button type="button" className="primary day-validate" onClick={onValidateDay}>
-            {dayValidated || daySaved ? "Day validated" : "Validate my day"}
+            {dayValidated || daySaved ? "Update" : "Validate my day"}
           </button>
         </div>
       </div>
-      <p className="muted">
-        {mealsDone}/4 meals validated · day target {eatenKcal >= DAILY_TARGET.kcal ? "reached" : "not reached"}
-        {dayValidated ? " · day validated" : ""}
-      </p>
       {date !== today ? (
         <button type="button" className="text-btn" onClick={onBackToday}>
           Back to today
@@ -497,23 +486,18 @@ function TodayView({
       {loading ? <p className="muted">Loading day…</p> : null}
       {PLAN.map((meal) => {
         const log = logFor(day, meal.id);
-        const progress = mealProgress(meal, log.checkedItems, log.starchChoice);
-        const extraCount = log.extras.length;
-        const checkedExtras = log.extras.filter((extra) => log.validatedExtras.includes(extra.id)).length;
         const mealKcal = validatedMealKcal(meal, log.validatedItems, log.validatedStarch, log.extras, log.validatedExtras);
-        const reached = mealKcal >= meal.kcal;
+        const checkedKcal = checkedMealKcal(meal, log.checkedItems, log.starchChoice, log.extras);
         return (
-          <section key={meal.id} className={`meal ${log.mealValidated ? "done" : ""} ${nextMeal === meal.id ? "next" : ""}`}>
+          <section key={meal.id} className={`meal ${nextMeal === meal.id ? "next" : ""}`}>
             <div className="meal-head">
               <div>
                 <h3>{meal.title}</h3>
                 <p>
-                  {mealKcal} / {meal.kcal} kcal · {reached ? "target reached" : "target not reached"}
+                  {mealKcal} / {meal.kcal} kcal
                 </p>
               </div>
-              <span>
-                {progress.done + checkedExtras}/{progress.total + extraCount}
-              </span>
+              <span>{checkedKcal} kcal</span>
             </div>
             {nextMeal === meal.id && !log.mealValidated ? <p className="hint">Next meal to log</p> : null}
             {log.extras.some((extra) => !log.validatedExtras.includes(extra.id)) ? (
@@ -547,7 +531,7 @@ function TodayView({
                   <li key={extra.id}>
                     <div className={`row ${validated ? "checked" : ""}`}>
                       <span />
-                      <span className="grams">{extra.grams} g</span>
+                      <span className="grams">{extra.quantity ? extra.quantity : `${extra.grams} g`}</span>
                       <span className="label">
                         {extra.name} · ≈{extra.kcal} kcal
                       </span>
@@ -586,7 +570,7 @@ function TodayView({
               disabled={savingMeal === meal.id}
               onClick={() => onCompleteMeal(meal)}
             >
-              I ate this meal
+              {log.mealValidated ? "Update" : "I ate this meal"}
             </button>
           </section>
         );
@@ -609,12 +593,21 @@ function AddFoodForm({
   void draftTick;
   const name = draft?.name ?? "";
   const grams = draft?.grams ?? "";
-  const open = Boolean(draft?.open || name !== "" || grams !== "");
+  const quantity = draft?.quantity ?? "";
+  const open = Boolean(draft?.open || name !== "" || grams !== "" || quantity !== "");
   const gramsValue = Number(grams);
-  const canEstimate = name.trim() !== "" && Number.isFinite(gramsValue) && gramsValue > 0;
-  const approx = canEstimate ? estimateFoodKcal(name, gramsValue) : null;
+  const quantityValue = Number(quantity);
+  const gramsReady = grams.trim() !== "" && Number.isFinite(gramsValue) && gramsValue > 0;
+  const quantityReady = quantity.trim() !== "" && Number.isFinite(quantityValue) && quantityValue > 0;
+  const canEstimate = name.trim() !== "" && (gramsReady || quantityReady);
+  const portion = quantityReady ? estimateFoodByQuantity(name, quantityValue) : null;
+  const approx = !canEstimate
+    ? null
+    : quantityReady
+      ? portion?.kcal ?? null
+      : estimateFoodKcal(name, gramsValue);
 
-  function storeDraft(next: { name: string; grams: string; open: boolean }) {
+  function storeDraft(next: { name: string; grams: string; quantity: string; open: boolean }) {
     writeDraft(date, mealId, next);
   }
 
@@ -624,12 +617,22 @@ function AddFoodForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!canEstimate) return;
-        onAdd({
-          id: `${mealId}-${Date.now()}`,
-          name: name.trim(),
-          grams: gramsValue,
-          kcal: estimateFoodKcal(name, gramsValue),
-        });
+        if (quantityReady && portion) {
+          onAdd({
+            id: `${mealId}-${Date.now()}`,
+            name: name.trim(),
+            grams: portion.grams,
+            kcal: portion.kcal,
+            quantity: quantityValue,
+          });
+        } else {
+          onAdd({
+            id: `${mealId}-${Date.now()}`,
+            name: name.trim(),
+            grams: gramsValue,
+            kcal: estimateFoodKcal(name, gramsValue),
+          });
+        }
         clearDraft(date, mealId);
       }}
     >
@@ -639,27 +642,47 @@ function AddFoodForm({
         value={name}
         placeholder="Add a food"
         aria-label="Food"
-        onClick={() => storeDraft({ name, grams, open: true })}
-        onFocus={() => storeDraft({ name, grams, open: true })}
-        onChange={(event) => storeDraft({ name: event.target.value, grams, open: true })}
+        onClick={() => storeDraft({ name, grams, quantity, open: true })}
+        onFocus={() => storeDraft({ name, grams, quantity, open: true })}
+        onChange={(event) => storeDraft({ name: event.target.value, grams, quantity, open: true })}
       />
       {open ? (
         <div className="add-food-extra">
           <label>
-            Quantity (grams)
+            Grams
             <input
               type="number"
               min="1"
               step="1"
               inputMode="decimal"
               value={grams}
-              onChange={(event) => storeDraft({ name, grams: event.target.value, open: true })}
+              onChange={(event) =>
+                storeDraft({ name, grams: event.target.value, quantity: event.target.value === "" ? quantity : "", open: true })
+              }
+            />
+          </label>
+          <label>
+            Quantity
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="decimal"
+              value={quantity}
+              onChange={(event) =>
+                storeDraft({ name, grams: event.target.value === "" ? grams : "", quantity: event.target.value, open: true })
+              }
             />
           </label>
           <button type="submit" className="icon-btn" aria-label="Add food" disabled={!canEstimate}>
             <CheckIcon />
           </button>
-          {approx != null ? <p className="muted">Approximate value: {approx} kcal</p> : null}
+          {approx != null ? (
+            <p className="muted">
+              Approximate value: {approx} kcal
+              {quantityReady && portion ? ` · about ${portion.grams} g` : ""}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </form>
@@ -698,6 +721,7 @@ function CalendarView({
   const total = daysInMonth(year, month);
   const offset = weekdayMondayFirst(year, month, 1);
   const cells = [...Array(offset).fill(null), ...Array.from({ length: total }, (_, index) => index + 1)];
+  const averages = monthAverages(year, month, validations);
 
   return (
     <main className="panel">
@@ -733,6 +757,16 @@ function CalendarView({
             </button>
           );
         })}
+      </div>
+      <div className="month-averages">
+        <p>
+          <span>Average day</span>
+          <strong>{averages.day == null ? "—" : `${averages.day} kcal`}</strong>
+        </p>
+        <p>
+          <span>Average week</span>
+          <strong>{averages.week == null ? "—" : `${averages.week} kcal`}</strong>
+        </p>
       </div>
       {modalDate ? (
         <DayModal
@@ -808,7 +842,7 @@ function DayModal({
                   .filter((extra) => log.validatedExtras.includes(extra.id))
                   .map((extra) => (
                     <li key={extra.id}>
-                      {extra.grams} g {extra.name} · ≈{extra.kcal} kcal
+                      {extra.quantity ? extra.quantity : `${extra.grams} g`} {extra.name} · ≈{extra.kcal} kcal
                     </li>
                   ))}
               </ul>
@@ -818,12 +852,35 @@ function DayModal({
         <button type="button" className="primary" onClick={onEdit}>
           Edit
         </button>
-        <button type="button" className="secondary modal-close" onClick={onClose}>
-          Close
+        <button type="button" className="outline modal-close" onClick={onClose}>
+          Cancel
         </button>
       </section>
     </div>
   );
+}
+
+function monthAverages(
+  year: number,
+  month: number,
+  validations: Record<string, number>,
+): { day: number | null; week: number | null } {
+  const prefix = `${year}-${String(month).padStart(2, "0")}-`;
+  const days = Object.entries(validations).filter(([date]) => date.startsWith(prefix));
+  if (days.length === 0) return { day: null, week: null };
+  const day = Math.round(days.reduce((sum, [, kcal]) => sum + kcal, 0) / days.length);
+  const weeks = new Map<string, number>();
+  for (const [date, kcal] of days) {
+    const parsed = parseIsoDate(date);
+    if (!parsed) continue;
+    const mondayOffset = weekdayMondayFirst(parsed.year, parsed.month, parsed.day);
+    const monday = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day - mondayOffset));
+    const key = monday.toISOString().slice(0, 10);
+    weeks.set(key, (weeks.get(key) ?? 0) + kcal);
+  }
+  const weekTotals = [...weeks.values()];
+  const week = weekTotals.length === 0 ? null : Math.round(weekTotals.reduce((sum, kcal) => sum + kcal, 0) / weekTotals.length);
+  return { day, week };
 }
 
 function MoonIcon() {

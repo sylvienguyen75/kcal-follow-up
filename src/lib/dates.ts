@@ -31,6 +31,18 @@ export function weekdayMondayFirst(year: number, month: number, day: number): nu
   return utcDay === 0 ? 6 : utcDay - 1;
 }
 
+export function formatShortDate(iso: string): string {
+  const parsed = parseIsoDate(iso);
+  if (!parsed) return iso;
+  const date = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day, 12));
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(date);
+}
+
 export function formatLongDate(iso: string): string {
   const parsed = parseIsoDate(iso);
   if (!parsed) return iso;

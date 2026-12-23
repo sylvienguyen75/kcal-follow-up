@@ -4,6 +4,7 @@ import { clearDayValidation, saveMeal, type MealLog } from "@/lib/logs";
 import { ownerKey } from "@/lib/owner";
 import {
   allowedItemIds,
+  estimateFoodByQuantity,
   estimateFoodKcal,
   MEAL_IDS,
   mealById,
@@ -37,11 +38,18 @@ function readExtras(value: unknown): ExtraFood[] | null {
     if (!entry || typeof entry !== "object") return null;
     const extra = entry as Record<string, unknown>;
     const name = typeof extra.name === "string" ? extra.name.trim() : "";
-    const grams = typeof extra.grams === "number" ? extra.grams : Number(extra.grams);
+    const quantity = extra.quantity == null || extra.quantity === "" ? null : Number(extra.quantity);
     const id = typeof extra.id === "string" ? extra.id.trim() : "";
-    if (!id || name.length < 1 || name.length > 80 || !Number.isFinite(grams) || grams <= 0 || grams > 5000) {
-      return null;
+    if (!id || name.length < 1 || name.length > 80) return null;
+    if (quantity != null) {
+      if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 50) return null;
+      const portion = estimateFoodByQuantity(name, quantity);
+      if (portion.grams > 5000) return null;
+      extras.push({ id, name, grams: portion.grams, kcal: portion.kcal, quantity });
+      continue;
     }
+    const grams = typeof extra.grams === "number" ? extra.grams : Number(extra.grams);
+    if (!Number.isFinite(grams) || grams <= 0 || grams > 5000) return null;
     extras.push({ id, name, grams, kcal: estimateFoodKcal(name, grams) });
   }
   return extras;

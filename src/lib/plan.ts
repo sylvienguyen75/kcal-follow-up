@@ -16,6 +16,7 @@ export type ExtraFood = {
   name: string;
   grams: number;
   kcal: number;
+  quantity?: number;
 };
 
 export type PlanMeal = {
@@ -40,14 +41,14 @@ export const PLAN: PlanMeal[] = [
   {
     id: "breakfast",
     title: "Breakfast",
-    kcal: 407,
+    kcal: 327,
     protein: 33.5,
     fat: 19.9,
     carbs: 23.2,
     items: [
       { id: "pain-40", label: "Whole wheat bread", grams: "40 g", kcal: 100 },
       { id: "oeufs-2", label: "Eggs", grams: "2", kcal: 156 },
-      { id: "jambon-100", label: "White ham", grams: "100 g", kcal: 151, tone: "protein" },
+      { id: "jambon-100", label: "Carré frais 0% & tuna", grams: "60 g", kcal: 71, tone: "protein" },
     ],
   },
   {
@@ -109,9 +110,27 @@ const FOOD_KCAL_PER_100G: { match: string; kcal: number }[] = [
   { match: "potato", kcal: 80 },
   { match: "yogurt", kcal: 60 },
   { match: "banana", kcal: 90 },
+  { match: "banane", kcal: 90 },
   { match: "apple", kcal: 52 },
+  { match: "pomme", kcal: 52 },
+  { match: "pear", kcal: 57 },
+  { match: "poire", kcal: 57 },
   { match: "vegetable", kcal: 30 },
   { match: "salad", kcal: 20 },
+];
+
+const FOOD_PORTION: { match: string; grams: number; kcal: number }[] = [
+  { match: "banana", grams: 118, kcal: 105 },
+  { match: "banane", grams: 118, kcal: 105 },
+  { match: "apple", grams: 182, kcal: 95 },
+  { match: "pomme", grams: 182, kcal: 95 },
+  { match: "pear", grams: 178, kcal: 101 },
+  { match: "poire", grams: 178, kcal: 101 },
+  { match: "orange", grams: 131, kcal: 62 },
+  { match: "egg", grams: 50, kcal: 72 },
+  { match: "oeuf", grams: 50, kcal: 72 },
+  { match: "yogurt", grams: 125, kcal: 75 },
+  { match: "yaourt", grams: 125, kcal: 75 },
 ];
 
 export function estimateFoodKcal(name: string, grams: number): number {
@@ -119,6 +138,22 @@ export function estimateFoodKcal(name: string, grams: number): number {
   const found = FOOD_KCAL_PER_100G.find((entry) => normalized.includes(entry.match));
   const per100 = found?.kcal ?? 120;
   return Math.max(1, Math.round((per100 * grams) / 100));
+}
+
+export function estimateFoodPortion(name: string): { grams: number; kcal: number } {
+  const normalized = name.trim().toLowerCase();
+  const found = FOOD_PORTION.find((entry) => normalized.includes(entry.match));
+  if (found) return { grams: found.grams, kcal: found.kcal };
+  const grams = 100;
+  return { grams, kcal: estimateFoodKcal(name, grams) };
+}
+
+export function estimateFoodByQuantity(name: string, quantity: number): { grams: number; kcal: number } {
+  const portion = estimateFoodPortion(name);
+  return {
+    grams: Math.max(1, Math.round(portion.grams * quantity)),
+    kcal: Math.max(1, Math.round(portion.kcal * quantity)),
+  };
 }
 
 export function starchKcal(choice: StarchChoice | null): number {
@@ -160,16 +195,15 @@ export function validatedMealKcal(
   return itemKcal + extraKcal + (meal.starch ? starchKcal(validatedStarch) : 0);
 }
 
-export function mealProgress(
+export function checkedMealKcal(
   meal: PlanMeal,
   checkedItems: string[],
   starchChoice: StarchChoice | null,
-): { done: number; total: number } {
-  const checked = new Set(checkedItems);
-  const itemDone = meal.items.filter((item) => checked.has(item.id)).length;
-  if (!meal.starch) return { done: itemDone, total: meal.items.length };
-  return {
-    done: itemDone + (starchChoice ? 1 : 0),
-    total: meal.items.length + 1,
-  };
+  extras: ExtraFood[],
+): number {
+  const items = new Set(checkedItems);
+  const itemKcal = meal.items.filter((item) => items.has(item.id)).reduce((sum, item) => sum + item.kcal, 0);
+  const extraKcal = extras.reduce((sum, extra) => sum + extra.kcal, 0);
+  return itemKcal + extraKcal + (meal.starch ? starchKcal(starchChoice) : 0);
 }
+
