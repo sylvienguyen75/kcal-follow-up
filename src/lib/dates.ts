@@ -35,7 +35,7 @@ export function formatLongDate(iso: string): string {
   const parsed = parseIsoDate(iso);
   if (!parsed) return iso;
   const date = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day, 12));
-  return new Intl.DateTimeFormat("fr-FR", {
+  return new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -45,7 +45,7 @@ export function formatLongDate(iso: string): string {
 
 export function formatMonthTitle(year: number, month: number): string {
   const date = new Date(Date.UTC(year, month - 1, 1, 12));
-  return new Intl.DateTimeFormat("fr-FR", {
+  return new Intl.DateTimeFormat("en-GB", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",

@@ -13,11 +13,11 @@ const sans = Nunito_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Suivi repas",
-  description: "Checklist quotidienne et calendrier mensuel du plan à 1500 kcal.",
+  title: "Meal tracker",
+  description: "Daily checklist and monthly calendar for the 1500 kcal plan.",
   appleWebApp: {
     capable: true,
-    title: "Suivi repas",
+    title: "Meal tracker",
     statusBarStyle: "default",
   },
   icons: {
@@ -29,12 +29,12 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#f3eadb",
+  themeColor: "#111111",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={`${display.variable} ${sans.variable}`}>
+    <html lang="en" className={`${display.variable} ${sans.variable}`}>
       <body>{children}</body>
     </html>
   );

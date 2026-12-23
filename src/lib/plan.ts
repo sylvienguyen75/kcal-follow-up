@@ -31,34 +31,34 @@ export const DAILY_TARGET = {
 export const PLAN: PlanMeal[] = [
   {
     id: "breakfast",
-    title: "Petit déjeuner",
+    title: "Breakfast",
     kcal: 407,
     protein: 33.5,
     fat: 19.9,
     carbs: 23.2,
     items: [
-      { id: "pain-40", label: "Pain complet", grams: "40 g" },
-      { id: "oeufs-2", label: "Œufs", grams: "2" },
-      { id: "jambon-100", label: "Jambon blanc", grams: "100 g", tone: "protein" },
+      { id: "pain-40", label: "Whole wheat bread", grams: "40 g" },
+      { id: "oeufs-2", label: "Eggs", grams: "2" },
+      { id: "jambon-100", label: "White ham", grams: "100 g", tone: "protein" },
     ],
   },
   {
     id: "lunch",
-    title: "Déjeuner",
+    title: "Lunch",
     kcal: 484,
     protein: 42.4,
     fat: 12.7,
     carbs: 43.8,
     starch: true,
     items: [
-      { id: "legumes-200", label: "Légumes", grams: "200 g", tone: "veg" },
-      { id: "viande-150", label: "Viande maigre cuite", grams: "150 g", tone: "protein" },
-      { id: "huile-10", label: "Huile d'olive", grams: "10 g" },
+      { id: "legumes-200", label: "Vegetables", grams: "200 g", tone: "veg" },
+      { id: "viande-150", label: "Cooked lean meat", grams: "150 g", tone: "protein" },
+      { id: "huile-10", label: "Olive oil", grams: "10 g" },
     ],
   },
   {
     id: "snack",
-    title: "En-cas",
+    title: "Snack",
     kcal: 114,
     protein: 22.5,
     fat: 1.9,
@@ -67,23 +67,23 @@ export const PLAN: PlanMeal[] = [
   },
   {
     id: "dinner",
-    title: "Dîner",
+    title: "Dinner",
     kcal: 484,
     protein: 42.4,
     fat: 12.7,
     carbs: 43.8,
     starch: true,
     items: [
-      { id: "legumes-200", label: "Légumes", grams: "200 g", tone: "veg" },
-      { id: "viande-150", label: "Viande maigre cuite", grams: "150 g", tone: "protein" },
-      { id: "huile-10", label: "Huile d'olive", grams: "10 g" },
+      { id: "legumes-200", label: "Vegetables", grams: "200 g", tone: "veg" },
+      { id: "viande-150", label: "Cooked lean meat", grams: "150 g", tone: "protein" },
+      { id: "huile-10", label: "Olive oil", grams: "10 g" },
     ],
   },
 ];
 
 export const STARCH_OPTIONS: { id: StarchChoice; label: string; grams: string }[] = [
-  { id: "feculent", label: "Féculent cuit", grams: "120 g" },
-  { id: "pain", label: "Pain complet", grams: "60 g" },
+  { id: "feculent", label: "Cooked starch", grams: "120 g" },
+  { id: "pain", label: "Whole wheat bread", grams: "60 g" },
 ];
 
 export function mealById(id: MealId): PlanMeal {

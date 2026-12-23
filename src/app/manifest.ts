@@ -2,13 +2,13 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Suivi repas",
-    short_name: "Repas",
-    description: "Checklist quotidienne et calendrier mensuel du plan alimentaire.",
+    name: "Meal tracker",
+    short_name: "Meals",
+    description: "Daily checklist and monthly calendar for the meal plan.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f3eadb",
-    theme_color: "#f3eadb",
-    lang: "fr",
+    background_color: "#111111",
+    theme_color: "#111111",
+    lang: "en",
   };
 }
