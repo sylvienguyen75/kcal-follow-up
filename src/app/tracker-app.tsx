@@ -471,14 +471,19 @@ function TodayView({
   return (
     <main className="panel today-panel">
       <div className="day-head">
-        <div>
+        <div className="day-head-date">
           <p className="kicker">{date === today ? "Today" : "Selected day"}</p>
           <h2>{formatLongDate(date)}</h2>
         </div>
-        <p className="score">
-          {eatenKcal}
-          <span>/ {DAILY_TARGET.kcal} kcal</span>
-        </p>
+        <div className="day-head-actions">
+          <p className="score">
+            {eatenKcal}
+            <span>/ {DAILY_TARGET.kcal} kcal</span>
+          </p>
+          <button type="button" className="primary day-validate" onClick={onValidateDay}>
+            {dayValidated || daySaved ? "Day validated" : "Validate my day"}
+          </button>
+        </div>
       </div>
       <p className="muted">
         {mealsDone}/4 meals validated · day target {eatenKcal >= DAILY_TARGET.kcal ? "reached" : "not reached"}
@@ -586,9 +591,6 @@ function TodayView({
           </section>
         );
       })}
-      <button type="button" className="primary day-validate" onClick={onValidateDay}>
-        {dayValidated || daySaved ? "Day validated" : "Validate my day"}
-      </button>
     </main>
   );
 }
