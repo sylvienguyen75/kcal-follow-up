@@ -195,15 +195,4 @@ export function validatedMealKcal(
   return itemKcal + extraKcal + (meal.starch ? starchKcal(validatedStarch) : 0);
 }
 
-export function checkedMealKcal(
-  meal: PlanMeal,
-  checkedItems: string[],
-  starchChoice: StarchChoice | null,
-  extras: ExtraFood[],
-): number {
-  const items = new Set(checkedItems);
-  const itemKcal = meal.items.filter((item) => items.has(item.id)).reduce((sum, item) => sum + item.kcal, 0);
-  const extraKcal = extras.reduce((sum, extra) => sum + extra.kcal, 0);
-  return itemKcal + extraKcal + (meal.starch ? starchKcal(starchChoice) : 0);
-}
 

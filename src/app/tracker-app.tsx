@@ -34,7 +34,6 @@ import type { DayLogs, MealLog } from "@/lib/logs";
 import { emptyLog } from "@/lib/meal-log";
 import {
   DAILY_TARGET,
-  checkedMealKcal,
   estimateFoodByQuantity,
   estimateFoodKcal,
   PLAN,
@@ -487,17 +486,13 @@ function TodayView({
       {PLAN.map((meal) => {
         const log = logFor(day, meal.id);
         const mealKcal = validatedMealKcal(meal, log.validatedItems, log.validatedStarch, log.extras, log.validatedExtras);
-        const checkedKcal = checkedMealKcal(meal, log.checkedItems, log.starchChoice, log.extras);
         return (
           <section key={meal.id} className={`meal ${nextMeal === meal.id ? "next" : ""}`}>
             <div className="meal-head">
-              <div>
-                <h3>{meal.title}</h3>
-                <p>
-                  {mealKcal} / {meal.kcal} kcal
-                </p>
-              </div>
-              <span>{checkedKcal} kcal</span>
+              <h3>{meal.title}</h3>
+              <span>
+                {mealKcal} / {meal.kcal} kcal
+              </span>
             </div>
             {nextMeal === meal.id && !log.mealValidated ? <p className="hint">Next meal to log</p> : null}
             {log.extras.some((extra) => !log.validatedExtras.includes(extra.id)) ? (
