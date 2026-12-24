@@ -403,6 +403,14 @@ export function TrackerApp() {
               mealValidated: false,
             });
           }}
+          onRemoveFood={(meal, extraId) => {
+            const current = logFor(daysRef.current[selectedDateRef.current], meal.id);
+            updateMeal(meal, {
+              extras: current.extras.filter((extra) => extra.id !== extraId),
+              validatedExtras: current.validatedExtras.filter((id) => id !== extraId),
+              mealValidated: false,
+            });
+          }}
           onValidateDay={() => void validateDay()}
         />
       ) : null}
@@ -447,6 +455,7 @@ function TodayView({
   onStarch,
   onCompleteMeal,
   onAddFood,
+  onRemoveFood,
   onValidateDay,
 }: {
   date: string;
@@ -464,6 +473,7 @@ function TodayView({
   onStarch: (meal: PlanMeal, choice: StarchChoice) => void;
   onCompleteMeal: (meal: PlanMeal) => void;
   onAddFood: (meal: PlanMeal, extra: ExtraFood) => void;
+  onRemoveFood: (meal: PlanMeal, extraId: string) => void;
   onValidateDay: () => void;
 }) {
   return (
@@ -535,12 +545,19 @@ function TodayView({
                 const validated = log.validatedExtras.includes(extra.id);
                 return (
                   <li key={extra.id}>
-                    <div className={`row ${validated ? "checked" : ""}`}>
-                      <span />
+                    <div className={`row extra ${validated ? "checked" : ""}`}>
                       <span className="grams">{extra.quantity ? extra.quantity : `${extra.grams} g`}</span>
                       <span className="label">
                         {extra.name} · ≈{extra.kcal} kcal
                       </span>
+                      <button
+                        type="button"
+                        className="icon-btn remove-food"
+                        aria-label={`Remove ${extra.name}`}
+                        onClick={() => onRemoveFood(meal, extra.id)}
+                      >
+                        <CloseIcon />
+                      </button>
                     </div>
                   </li>
                 );
@@ -907,6 +924,20 @@ function SunIcon() {
       <path
         fill="currentColor"
         d="M11 2h2v3h-2zm0 17h2v3h-2zM2 11h3v2H2zm17 0h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4zm12.1-12.1-1.4-1.4 2.1-2.1 1.4 1.4z"
+      />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        d="M7 7 17 17M17 7 7 17"
       />
     </svg>
   );
