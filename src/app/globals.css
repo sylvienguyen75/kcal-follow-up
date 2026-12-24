@@ -327,6 +327,24 @@ input {
   opacity: 0.62;
 }
 
+.row.extra {
+  grid-template-columns: 72px 1fr 44px;
+  cursor: default;
+}
+
+.icon-btn.remove-food {
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+html[data-theme="dark"] .icon-btn.remove-food {
+  background: transparent;
+  color: var(--ink);
+}
+
 .starch {
   border: 0;
   margin-top: 8px;
