@@ -63,6 +63,10 @@ function dayValidatedKcal(day: DayLogs | undefined): number {
   }, 0);
 }
 
+function filledMealCount(day: DayLogs | undefined): number {
+  return PLAN.filter((meal) => logFor(day, meal.id).mealValidated).length;
+}
+
 function readTheme(): Theme {
   if (typeof window === "undefined") return "light";
   const saved = window.localStorage.getItem("meal-theme");
@@ -295,6 +299,7 @@ export function TrackerApp() {
   }
 
   async function validateDay() {
+    if (filledMealCount(daysRef.current[selectedDateRef.current]) < 3) return;
     setError("");
     await saveChain.current;
     const date = selectedDateRef.current;
@@ -472,7 +477,13 @@ function TodayView({
             {eatenKcal}
             <span>/ {DAILY_TARGET.kcal} kcal</span>
           </p>
-          <button type="button" className="primary day-validate" onClick={onValidateDay}>
+          <button
+            type="button"
+            className="primary day-validate"
+            disabled={filledMealCount(day) < 3}
+            title={filledMealCount(day) < 3 ? "Validate at least 3 meals first" : undefined}
+            onClick={onValidateDay}
+          >
             {dayValidated || daySaved ? "Update" : "Validate my day"}
           </button>
         </div>
