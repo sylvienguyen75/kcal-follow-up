@@ -57,7 +57,15 @@ function asExtras(value: unknown): ExtraFood[] {
     if (typeof extra.id !== "string" || typeof extra.name !== "string") return [];
     if (typeof extra.grams !== "number" || typeof extra.kcal !== "number") return [];
     const quantity = typeof extra.quantity === "number" && extra.quantity > 0 ? extra.quantity : undefined;
-    return [{ id: extra.id, name: extra.name, grams: extra.grams, kcal: extra.kcal, ...(quantity ? { quantity } : {}) }];
+    const kcalPer100 = typeof extra.kcalPer100 === "number" && extra.kcalPer100 > 0 ? extra.kcalPer100 : undefined;
+    return [{
+      id: extra.id,
+      name: extra.name,
+      grams: extra.grams,
+      kcal: extra.kcal,
+      ...(quantity ? { quantity } : {}),
+      ...(kcalPer100 ? { kcalPer100 } : {}),
+    }];
   });
 }
 

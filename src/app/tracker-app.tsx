@@ -35,7 +35,7 @@ import { emptyLog } from "@/lib/meal-log";
 import {
   DAILY_TARGET,
   estimateFoodByQuantity,
-  estimateFoodKcal,
+  kcalForGrams,
   PLAN,
   STARCH_OPTIONS,
   validatedMealKcal,
@@ -548,7 +548,7 @@ function TodayView({
                     <div className={`row extra ${validated ? "checked" : ""}`}>
                       <span className="grams">{extra.quantity ? extra.quantity : `${extra.grams} g`}</span>
                       <span className="label">
-                        {extra.name} · ≈{extra.kcal} kcal
+                        {extra.name} · {extra.kcalPer100 ? "" : "≈"}{extra.kcal} kcal
                       </span>
                       <button
                         type="button"
@@ -617,20 +617,23 @@ function AddFoodForm({
   const name = draft?.name ?? "";
   const grams = draft?.grams ?? "";
   const quantity = draft?.quantity ?? "";
-  const open = Boolean(draft?.open || name !== "" || grams !== "" || quantity !== "");
+  const kcalPer100 = draft?.kcalPer100 ?? "";
+  const open = Boolean(draft?.open || name !== "" || grams !== "" || quantity !== "" || kcalPer100 !== "");
   const gramsValue = Number(grams);
   const quantityValue = Number(quantity);
+  const kcalPer100Value = Number(kcalPer100);
   const gramsReady = grams.trim() !== "" && Number.isFinite(gramsValue) && gramsValue > 0;
   const quantityReady = quantity.trim() !== "" && Number.isFinite(quantityValue) && quantityValue > 0;
-  const canEstimate = name.trim() !== "" && (gramsReady || quantityReady);
+  const labelReady = kcalPer100.trim() !== "" && Number.isFinite(kcalPer100Value) && kcalPer100Value > 0;
   const portion = quantityReady ? estimateFoodByQuantity(name, quantityValue) : null;
+  const canEstimate = name.trim() !== "" && (quantityReady || (gramsReady && labelReady));
   const approx = !canEstimate
     ? null
     : quantityReady
       ? portion?.kcal ?? null
-      : estimateFoodKcal(name, gramsValue);
+      : kcalForGrams(kcalPer100Value, gramsValue);
 
-  function storeDraft(next: { name: string; grams: string; quantity: string; open: boolean }) {
+  function storeDraft(next: { name: string; grams: string; quantity: string; kcalPer100: string; open: boolean }) {
     writeDraft(date, mealId, next);
   }
 
@@ -653,7 +656,8 @@ function AddFoodForm({
             id: `${mealId}-${Date.now()}`,
             name: name.trim(),
             grams: gramsValue,
-            kcal: estimateFoodKcal(name, gramsValue),
+            kcal: kcalForGrams(kcalPer100Value, gramsValue),
+            kcalPer100: kcalPer100Value,
           });
         }
         clearDraft(date, mealId);
@@ -665,12 +669,31 @@ function AddFoodForm({
         value={name}
         placeholder="Add a food"
         aria-label="Food"
-        onClick={() => storeDraft({ name, grams, quantity, open: true })}
-        onFocus={() => storeDraft({ name, grams, quantity, open: true })}
-        onChange={(event) => storeDraft({ name: event.target.value, grams, quantity, open: true })}
+        onClick={() => storeDraft({ name, grams, quantity, kcalPer100, open: true })}
+        onFocus={() => storeDraft({ name, grams, quantity, kcalPer100, open: true })}
+        onChange={(event) => storeDraft({ name: event.target.value, grams, quantity, kcalPer100, open: true })}
       />
       {open ? (
         <div className="add-food-extra">
+          <label>
+            kcal / 100 g
+            <input
+              type="number"
+              min="0.1"
+              step="0.1"
+              inputMode="decimal"
+              value={kcalPer100}
+              onChange={(event) =>
+                storeDraft({
+                  name,
+                  grams,
+                  quantity: event.target.value === "" ? quantity : "",
+                  kcalPer100: event.target.value,
+                  open: true,
+                })
+              }
+            />
+          </label>
           <label>
             Grams
             <input
@@ -680,7 +703,13 @@ function AddFoodForm({
               inputMode="decimal"
               value={grams}
               onChange={(event) =>
-                storeDraft({ name, grams: event.target.value, quantity: event.target.value === "" ? quantity : "", open: true })
+                storeDraft({
+                  name,
+                  grams: event.target.value,
+                  quantity: event.target.value === "" ? quantity : "",
+                  kcalPer100,
+                  open: true,
+                })
               }
             />
           </label>
@@ -693,7 +722,13 @@ function AddFoodForm({
               inputMode="decimal"
               value={quantity}
               onChange={(event) =>
-                storeDraft({ name, grams: event.target.value === "" ? grams : "", quantity: event.target.value, open: true })
+                storeDraft({
+                  name,
+                  grams: event.target.value === "" ? grams : "",
+                  quantity: event.target.value,
+                  kcalPer100: event.target.value === "" ? kcalPer100 : "",
+                  open: true,
+                })
               }
             />
           </label>
@@ -702,8 +737,9 @@ function AddFoodForm({
           </button>
           {approx != null ? (
             <p className="muted">
-              Approximate value: {approx} kcal
-              {quantityReady && portion ? ` · about ${portion.grams} g` : ""}
+              {quantityReady && portion
+                ? `Approximate value: ${approx} kcal · about ${portion.grams} g`
+                : `${approx} kcal for ${gramsValue} g`}
             </p>
           ) : null}
         </div>
@@ -865,7 +901,7 @@ function DayModal({
                   .filter((extra) => log.validatedExtras.includes(extra.id))
                   .map((extra) => (
                     <li key={extra.id}>
-                      {extra.quantity ? extra.quantity : `${extra.grams} g`} {extra.name} · ≈{extra.kcal} kcal
+                      {extra.quantity ? extra.quantity : `${extra.grams} g`} {extra.name} · {extra.kcalPer100 ? "" : "≈"}{extra.kcal} kcal
                     </li>
                   ))}
               </ul>

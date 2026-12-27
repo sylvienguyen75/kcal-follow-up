@@ -17,6 +17,7 @@ export type ExtraFood = {
   grams: number;
   kcal: number;
   quantity?: number;
+  kcalPer100?: number;
 };
 
 export type PlanMeal = {
@@ -109,23 +110,27 @@ const FOOD_KCAL_PER_100G: { match: string; kcal: number }[] = [
   { match: "pasta", kcal: 150 },
   { match: "potato", kcal: 80 },
   { match: "yogurt", kcal: 60 },
-  { match: "banana", kcal: 90 },
-  { match: "banane", kcal: 90 },
+  { match: "banana", kcal: 87.6 },
+  { match: "banane", kcal: 87.6 },
   { match: "apple", kcal: 52 },
   { match: "pomme", kcal: 52 },
-  { match: "pear", kcal: 57 },
-  { match: "poire", kcal: 57 },
+  { match: "pear", kcal: 56.6 },
+  { match: "poire", kcal: 56.6 },
+  { match: "kiwi", kcal: 60.9 },
   { match: "vegetable", kcal: 30 },
   { match: "salad", kcal: 20 },
 ];
 
-const FOOD_PORTION: { match: string; grams: number; kcal: number }[] = [
-  { match: "banana", grams: 118, kcal: 105 },
-  { match: "banane", grams: 118, kcal: 105 },
+// Average edible fruit: USDA medium weights, energy from ANSES Ciqual 2025.
+// Banana flesh 87.6 kcal/100 g, pear with skin 56.6, kiwi flesh 60.9.
+const FOOD_PORTION: { match: string; grams: number; kcal?: number; kcalPer100?: number }[] = [
+  { match: "banana", grams: 118, kcalPer100: 87.6 },
+  { match: "banane", grams: 118, kcalPer100: 87.6 },
   { match: "apple", grams: 182, kcal: 95 },
   { match: "pomme", grams: 182, kcal: 95 },
-  { match: "pear", grams: 178, kcal: 101 },
-  { match: "poire", grams: 178, kcal: 101 },
+  { match: "pear", grams: 178, kcalPer100: 56.6 },
+  { match: "poire", grams: 178, kcalPer100: 56.6 },
+  { match: "kiwi", grams: 69, kcalPer100: 60.9 },
   { match: "orange", grams: 131, kcal: 62 },
   { match: "egg", grams: 50, kcal: 72 },
   { match: "oeuf", grams: 50, kcal: 72 },
@@ -133,17 +138,31 @@ const FOOD_PORTION: { match: string; grams: number; kcal: number }[] = [
   { match: "yaourt", grams: 125, kcal: 75 },
 ];
 
+function foodNameMatches(name: string, match: string): boolean {
+  const escaped = match.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^\\p{L}])${escaped}s?(?:$|[^\\p{L}])`, "u").test(name);
+}
+
+function portionEnergy(entry: { grams: number; kcal?: number; kcalPer100?: number }): number {
+  if (entry.kcalPer100 != null) return (entry.kcalPer100 * entry.grams) / 100;
+  return entry.kcal ?? 0;
+}
+
+export function kcalForGrams(kcalPer100: number, grams: number): number {
+  return Math.max(1, Math.round((kcalPer100 * grams) / 100));
+}
+
 export function estimateFoodKcal(name: string, grams: number): number {
   const normalized = name.trim().toLowerCase();
-  const found = FOOD_KCAL_PER_100G.find((entry) => normalized.includes(entry.match));
+  const found = FOOD_KCAL_PER_100G.find((entry) => foodNameMatches(normalized, entry.match));
   const per100 = found?.kcal ?? 120;
   return Math.max(1, Math.round((per100 * grams) / 100));
 }
 
 export function estimateFoodPortion(name: string): { grams: number; kcal: number } {
   const normalized = name.trim().toLowerCase();
-  const found = FOOD_PORTION.find((entry) => normalized.includes(entry.match));
-  if (found) return { grams: found.grams, kcal: found.kcal };
+  const found = FOOD_PORTION.find((entry) => foodNameMatches(normalized, entry.match));
+  if (found) return { grams: found.grams, kcal: portionEnergy(found) };
   const grams = 100;
   return { grams, kcal: estimateFoodKcal(name, grams) };
 }
