@@ -6,6 +6,7 @@ import {
   allowedItemIds,
   estimateFoodByQuantity,
   estimateFoodKcal,
+  kcalForGrams,
   MEAL_IDS,
   mealById,
   type ExtraFood,
@@ -39,8 +40,16 @@ function readExtras(value: unknown): ExtraFood[] | null {
     const extra = entry as Record<string, unknown>;
     const name = typeof extra.name === "string" ? extra.name.trim() : "";
     const quantity = extra.quantity == null || extra.quantity === "" ? null : Number(extra.quantity);
+    const kcalPer100 = extra.kcalPer100 == null || extra.kcalPer100 === "" ? null : Number(extra.kcalPer100);
     const id = typeof extra.id === "string" ? extra.id.trim() : "";
     if (!id || name.length < 1 || name.length > 80) return null;
+    if (kcalPer100 != null) {
+      if (!Number.isFinite(kcalPer100) || kcalPer100 <= 0 || kcalPer100 > 900) return null;
+      const grams = typeof extra.grams === "number" ? extra.grams : Number(extra.grams);
+      if (!Number.isFinite(grams) || grams <= 0 || grams > 5000) return null;
+      extras.push({ id, name, grams, kcal: kcalForGrams(kcalPer100, grams), kcalPer100 });
+      continue;
+    }
     if (quantity != null) {
       if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 50) return null;
       const portion = estimateFoodByQuantity(name, quantity);

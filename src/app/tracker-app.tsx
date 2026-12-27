@@ -34,8 +34,7 @@ import type { DayLogs, MealLog } from "@/lib/logs";
 import { emptyLog } from "@/lib/meal-log";
 import {
   DAILY_TARGET,
-  estimateFoodByQuantity,
-  estimateFoodKcal,
+  kcalForGrams,
   PLAN,
   STARCH_OPTIONS,
   validatedMealKcal,
@@ -548,7 +547,7 @@ function TodayView({
                     <div className={`row extra ${validated ? "checked" : ""}`}>
                       <span className="grams">{extra.quantity ? extra.quantity : `${extra.grams} g`}</span>
                       <span className="label">
-                        {extra.name} · ≈{extra.kcal} kcal
+                        {extra.name} · {extra.kcalPer100 ? "" : "≈"}{extra.kcal} kcal
                       </span>
                       <button
                         type="button"
@@ -616,22 +615,17 @@ function AddFoodForm({
   void draftTick;
   const name = draft?.name ?? "";
   const grams = draft?.grams ?? "";
-  const quantity = draft?.quantity ?? "";
-  const open = Boolean(draft?.open || name !== "" || grams !== "" || quantity !== "");
+  const kcalPer100 = draft?.kcalPer100 ?? "";
+  const open = Boolean(draft?.open || name !== "" || grams !== "" || kcalPer100 !== "");
   const gramsValue = Number(grams);
-  const quantityValue = Number(quantity);
+  const kcalPer100Value = Number(kcalPer100);
   const gramsReady = grams.trim() !== "" && Number.isFinite(gramsValue) && gramsValue > 0;
-  const quantityReady = quantity.trim() !== "" && Number.isFinite(quantityValue) && quantityValue > 0;
-  const canEstimate = name.trim() !== "" && (gramsReady || quantityReady);
-  const portion = quantityReady ? estimateFoodByQuantity(name, quantityValue) : null;
-  const approx = !canEstimate
-    ? null
-    : quantityReady
-      ? portion?.kcal ?? null
-      : estimateFoodKcal(name, gramsValue);
+  const labelReady = kcalPer100.trim() !== "" && Number.isFinite(kcalPer100Value) && kcalPer100Value > 0;
+  const canEstimate = name.trim() !== "" && gramsReady && labelReady;
+  const approx = canEstimate ? kcalForGrams(kcalPer100Value, gramsValue) : null;
 
-  function storeDraft(next: { name: string; grams: string; quantity: string; open: boolean }) {
-    writeDraft(date, mealId, next);
+  function storeDraft(next: { name: string; grams: string; kcalPer100: string; open: boolean }) {
+    writeDraft(date, mealId, { ...next, quantity: "" });
   }
 
   return (
@@ -640,22 +634,13 @@ function AddFoodForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!canEstimate) return;
-        if (quantityReady && portion) {
-          onAdd({
-            id: `${mealId}-${Date.now()}`,
-            name: name.trim(),
-            grams: portion.grams,
-            kcal: portion.kcal,
-            quantity: quantityValue,
-          });
-        } else {
-          onAdd({
-            id: `${mealId}-${Date.now()}`,
-            name: name.trim(),
-            grams: gramsValue,
-            kcal: estimateFoodKcal(name, gramsValue),
-          });
-        }
+        onAdd({
+          id: `${mealId}-${Date.now()}`,
+          name: name.trim(),
+          grams: gramsValue,
+          kcal: kcalForGrams(kcalPer100Value, gramsValue),
+          kcalPer100: kcalPer100Value,
+        });
         clearDraft(date, mealId);
       }}
     >
@@ -665,12 +650,23 @@ function AddFoodForm({
         value={name}
         placeholder="Add a food"
         aria-label="Food"
-        onClick={() => storeDraft({ name, grams, quantity, open: true })}
-        onFocus={() => storeDraft({ name, grams, quantity, open: true })}
-        onChange={(event) => storeDraft({ name: event.target.value, grams, quantity, open: true })}
+        onClick={() => storeDraft({ name, grams, kcalPer100, open: true })}
+        onFocus={() => storeDraft({ name, grams, kcalPer100, open: true })}
+        onChange={(event) => storeDraft({ name: event.target.value, grams, kcalPer100, open: true })}
       />
       {open ? (
         <div className="add-food-extra">
+          <label>
+            kcal / 100 g
+            <input
+              type="number"
+              min="0.1"
+              step="0.1"
+              inputMode="decimal"
+              value={kcalPer100}
+              onChange={(event) => storeDraft({ name, grams, kcalPer100: event.target.value, open: true })}
+            />
+          </label>
           <label>
             Grams
             <input
@@ -679,22 +675,7 @@ function AddFoodForm({
               step="1"
               inputMode="decimal"
               value={grams}
-              onChange={(event) =>
-                storeDraft({ name, grams: event.target.value, quantity: event.target.value === "" ? quantity : "", open: true })
-              }
-            />
-          </label>
-          <label>
-            Quantity
-            <input
-              type="number"
-              min="1"
-              step="1"
-              inputMode="decimal"
-              value={quantity}
-              onChange={(event) =>
-                storeDraft({ name, grams: event.target.value === "" ? grams : "", quantity: event.target.value, open: true })
-              }
+              onChange={(event) => storeDraft({ name, grams: event.target.value, kcalPer100, open: true })}
             />
           </label>
           <button type="submit" className="icon-btn" aria-label="Add food" disabled={!canEstimate}>
@@ -702,8 +683,7 @@ function AddFoodForm({
           </button>
           {approx != null ? (
             <p className="muted">
-              Approximate value: {approx} kcal
-              {quantityReady && portion ? ` · about ${portion.grams} g` : ""}
+              {approx} kcal for {gramsValue} g
             </p>
           ) : null}
         </div>
@@ -865,7 +845,7 @@ function DayModal({
                   .filter((extra) => log.validatedExtras.includes(extra.id))
                   .map((extra) => (
                     <li key={extra.id}>
-                      {extra.quantity ? extra.quantity : `${extra.grams} g`} {extra.name} · ≈{extra.kcal} kcal
+                      {extra.quantity ? extra.quantity : `${extra.grams} g`} {extra.name} · {extra.kcalPer100 ? "" : "≈"}{extra.kcal} kcal
                     </li>
                   ))}
               </ul>

@@ -17,6 +17,7 @@ export type ExtraFood = {
   grams: number;
   kcal: number;
   quantity?: number;
+  kcalPer100?: number;
 };
 
 export type PlanMeal = {
@@ -132,6 +133,10 @@ const FOOD_PORTION: { match: string; grams: number; kcal: number }[] = [
   { match: "yogurt", grams: 125, kcal: 75 },
   { match: "yaourt", grams: 125, kcal: 75 },
 ];
+
+export function kcalForGrams(kcalPer100: number, grams: number): number {
+  return Math.max(1, Math.round((kcalPer100 * grams) / 100));
+}
 
 export function estimateFoodKcal(name: string, grams: number): number {
   const normalized = name.trim().toLowerCase();
