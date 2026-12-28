@@ -1,3 +1,5 @@
-export function ownerKey(identity: { sub: string; stage: string }): string {
-  return `${identity.sub}:${identity.stage}`;
+export const SHARED_OWNER = "shared:tracker";
+
+export function ownerKey(): string {
+  return SHARED_OWNER;
 }
