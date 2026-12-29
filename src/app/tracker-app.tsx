@@ -35,6 +35,7 @@ import { emptyLog } from "@/lib/meal-log";
 import {
   DAILY_TARGET,
   estimateFoodByQuantity,
+  estimateFoodKcal,
   kcalForGrams,
   PLAN,
   STARCH_OPTIONS,
@@ -626,12 +627,15 @@ function AddFoodForm({
   const quantityReady = quantity.trim() !== "" && Number.isFinite(quantityValue) && quantityValue > 0;
   const labelReady = kcalPer100.trim() !== "" && Number.isFinite(kcalPer100Value) && kcalPer100Value > 0;
   const portion = quantityReady ? estimateFoodByQuantity(name, quantityValue) : null;
-  const canEstimate = name.trim() !== "" && (quantityReady || (gramsReady && labelReady));
+  const labelBlank = kcalPer100.trim() === "";
+  const canEstimate = name.trim() !== "" && (quantityReady || (gramsReady && (labelReady || labelBlank)));
   const approx = !canEstimate
     ? null
     : quantityReady
       ? portion?.kcal ?? null
-      : kcalForGrams(kcalPer100Value, gramsValue);
+      : labelReady
+        ? kcalForGrams(kcalPer100Value, gramsValue)
+        : estimateFoodKcal(name, gramsValue);
 
   function storeDraft(next: { name: string; grams: string; quantity: string; kcalPer100: string; open: boolean }) {
     writeDraft(date, mealId, next);
@@ -651,13 +655,20 @@ function AddFoodForm({
             kcal: portion.kcal,
             quantity: quantityValue,
           });
-        } else {
+        } else if (labelReady) {
           onAdd({
             id: `${mealId}-${Date.now()}`,
             name: name.trim(),
             grams: gramsValue,
             kcal: kcalForGrams(kcalPer100Value, gramsValue),
             kcalPer100: kcalPer100Value,
+          });
+        } else {
+          onAdd({
+            id: `${mealId}-${Date.now()}`,
+            name: name.trim(),
+            grams: gramsValue,
+            kcal: estimateFoodKcal(name, gramsValue),
           });
         }
         clearDraft(date, mealId);
@@ -739,7 +750,9 @@ function AddFoodForm({
             <p className="muted">
               {quantityReady && portion
                 ? `Approximate value: ${approx} kcal · about ${portion.grams} g`
-                : `${approx} kcal for ${gramsValue} g`}
+                : labelReady
+                  ? `${approx} kcal for ${gramsValue} g`
+                  : `Approximate value: ${approx} kcal for ${gramsValue} g`}
             </p>
           ) : null}
         </div>
