@@ -471,7 +471,7 @@ function TodayView({
   mealError: { mealId: MealId; message: string } | null;
   onBackToday: () => void;
   onToggleItem: (meal: PlanMeal, itemId: string) => void;
-  onStarch: (meal: PlanMeal, choice: StarchChoice) => void;
+  onStarch: (meal: PlanMeal, choice: StarchChoice | null) => void;
   onCompleteMeal: (meal: PlanMeal) => void;
   onAddFood: (meal: PlanMeal, extra: ExtraFood) => void;
   onRemoveFood: (meal: PlanMeal, extraId: string) => void;
@@ -573,7 +573,8 @@ function TodayView({
                       key={option.id}
                       type="button"
                       className={log.starchChoice === option.id ? "choice on" : "choice"}
-                      onClick={() => onStarch(meal, option.id)}
+                      aria-pressed={log.starchChoice === option.id}
+                      onClick={() => onStarch(meal, log.starchChoice === option.id ? null : option.id)}
                     >
                       <strong>{option.grams}</strong>
                       {option.label}
